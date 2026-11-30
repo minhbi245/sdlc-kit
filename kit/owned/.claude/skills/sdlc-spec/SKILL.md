@@ -37,6 +37,6 @@ Spec là cầu nối giữa tài liệu BA và code: nó **trỏ tới** FR/US/A
    - **Hạng L:** chốt spec trước, rồi `/ak-plan --hard`, rồi người chạy `.sdlc/bin/sdlc_trace.py approve-plan <feature> --by "<Tên>"`.
 
 ## Không được
-- Không tự đặt `status: accepted` hay `locked:`; chỉ `sdlc_trace.py lock` làm việc đó. Claude cũng không chạy lock/unlock/approve-plan (hook chặn).
+- Không tự đặt `status: accepted` hay `locked:`; chỉ `sdlc_trace.py lock` làm việc đó. Claude cũng không chạy lock/unlock/approve-plan/allow-close (hook chặn).
 - Không hạ `tier` từ L xuống M để bỏ bớt bước duyệt.
 - Không chép nguyên văn SRS vào spec.

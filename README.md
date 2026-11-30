@@ -29,7 +29,7 @@ Một máy dùng được cho cả hai: profile đặt theo repo (`profile` tron
 | SRS trong repo | `docs/<f>/srs/<f>-spec.md`, sửa được | Bản chụp đúng version: `docs/<f>/srs/ba/<ngày>-v<version>.md`, **chỉ thêm file mới, không sửa** (hook) |
 | BA-Kit dùng để | Viết và phân tích | Phân tích: `/gap`, `/user-flow`, `/erd`, `/api-map`, `/test-cases`, `/doc-drift`; `/srs` chỉ để chuẩn hóa bản chụp; `/ac` chỉ để đề xuất AC gửi BA |
 | Bước phân tích | `/sdlc-srs-review` chế độ review | `/sdlc-srs-review` chế độ **readiness**: chỉ phần việc được giao, đủ để code chưa, câu hỏi gửi BA (`docs/<f>/analysis/questions-for-ba.md`) |
-| Jira / Confluence | Đọc; ghi qua BA-Kit `/jira` | Đọc + **comment** (người duyệt nội dung). Hook chặn tạo/sửa/chuyển trạng thái ticket, sửa trang |
+| Jira / Confluence | Đọc; ghi qua BA-Kit `/jira` | Đọc + **comment** (người duyệt nội dung). Chuyển trạng thái: người xác nhận từng lần; Done/Cancel cần `allow-close` trước. Hook chặn tạo/sửa ticket, sprint, sửa trang |
 | Drift | Mình sửa SRS | BA ra version mới → `/sdlc-srs-import` thêm bản chụp mới → spec báo DRIFT |
 | Chốt spec | Cần review PASS | Cần thêm `srs_version` trong spec và bản chụp trong `srs/ba/` |
 
@@ -166,7 +166,7 @@ Phiên cha (thư mục chính, nhánh feat/<f> đã commit spec-lock)
 | `UserPromptSubmit` → `prompt` | Bạn gõ `/ak-plan` hoặc `/ak-cook` trỏ tới một tính năng (`intent/<f>/…`, `docs/<f>/…`, hoặc plan trong `plan-ref.md`) mà spec chưa chốt hoặc đang drift → lệnh không chạy, hiện lý do. Việc nhỏ không gắn tính năng (`/ak-cook "sửa typo"`) vẫn chạy. Cố ý bỏ qua: thêm `--sdlc-skip-gate`. `/sdlc-atoz` luôn bị cổng (kể cả khi `gated_commands` không liệt kê), phải gắn tính năng, không bỏ qua được bằng `--sdlc-skip-gate`, và hạng L bị chặn khi plan sửa sau `approve-plan`. |
 | `PreToolUse: Skill` → `pre-skill` | Cùng cổng khi chính Claude gọi skill `ak-plan`/`ak-cook`; Claude không dùng được `--sdlc-skip-gate`. |
 | `PreToolUse: Edit/Write…` → `pre-edit` | Chặn sửa spec đã chốt, `spec.lock.json`, `lock-log.md`; `protected_paths`; file test đã commit trên nhánh `fix/*`; nội dung dạng secret. |
-| `PreToolUse: mcp__.*` → `pre-mcp` | Profile company: chặn tool Atlassian tạo/sửa/chuyển trạng thái/xóa (cho phép đọc và comment). |
+| `PreToolUse: mcp__.*` → `pre-mcp` | Profile company, ba mức cho tool Atlassian. **Cho qua:** đọc, comment. **Hỏi người** (hộp xác nhận của Claude Code): chuyển trạng thái thường (`transitionName` bắt buộc, để hook biết transition dẫn đi đâu) và `executeWrite` không thuộc nhóm chặn. **Chặn:** tạo/sửa ticket, story, AC, trang Confluence, đưa vào sprint/backlog, `executeDestructive`, và Done/Cancel (khớp `mcp_guard.closing_transitions`) cho tới khi người chạy `.sdlc/bin/sdlc_trace.py allow-close <KEY> --to done\|cancel --evidence <link> --by "<Tên>"` (Done: QA đã xác nhận OK; Cancel: đã chốt hủy); sau đó transition đó của đúng ticket ấy chuyển sang hỏi người, hộp thoại hiện bằng chứng. |
 | `PreToolUse: Bash` → `pre-bash` | Chặn Claude chạy `sdlc_trace.py lock/unlock` hay xóa/sửa file lock; lệnh release/production; lệnh sửa guardrail. |
 | `PostToolUse` → `post-edit` | Formatter + linter có sẵn; lỗi lint trả về cho Claude sửa ngay. |
 
@@ -192,7 +192,7 @@ Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`
 `managed/managed-settings.example.json` là điểm xuất phát; chỉnh trước khi dùng. Không bật `allowManagedHooksOnly` trừ khi đã đưa hook sdlc-kit (và hook BA-Kit/AgentKit bạn cần) vào managed settings: khóa này tắt mọi hook trong `.claude/settings.json`.
 
 ## Kiểm thử
-`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor) và `tests/test_atoz.py` (cổng `/sdlc-atoz`, cấu hình `verification`). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
+`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor), `tests/test_atoz.py` (cổng `/sdlc-atoz`, cấu hình `verification`) và `tests/test_mcp_guard.py` (ba mức MCP của profile company, `allow-close`). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
 
 ## Giới hạn
 - Hook là rào chắn, không phải ranh giới bảo mật tuyệt đối. Ranh giới thật: sandbox, managed settings, branch protection, environment approval.

@@ -7,7 +7,7 @@ Registered in .claude/settings.json by the sdlc-kit installer:
   python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" post-edit  (PostToolUse: Edit|Write|MultiEdit)
   python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" prompt     (UserPromptSubmit: gate /ak-plan, /ak-cook)
   python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-skill  (PreToolUse: Skill — same gate when Claude calls it)
-  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-mcp    (PreToolUse: mcp__.* — company profile: Jira/Confluence read + comment only)
+  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-mcp    (PreToolUse: mcp__.* — company profile: read and comment pass, transitions ask the user, Done/Cancel need allow-close, other writes blocked)
 
 Exit 2 blocks the tool call (PreToolUse) or sends feedback to Claude (PostToolUse).
 Config: .sdlc/config.json (protected path; only humans edit it).
@@ -71,8 +71,11 @@ DEFAULTS = {
         "servers": ["atlassian"],
         "allow": "(?i)comment",
         "block": "(?i)^(create|edit|update|transition|delete|move|archive|assign|add|link|set|post|put|remove|upload)",
+        "closing_transitions": "(?i)\\b(done|cancel\\w*|close\\w*|resolve\\w*|reject\\w*)\\b",
     },
 }
+CLOSE_FILE = ".sdlc/jira-close.json"
+TRANSITION_ACTION = re.compile(r"(?i)^transition")
 
 SECRET_PATTERNS = [
     ("AWS access key", r"AKIA[0-9A-Z]{16}"),
@@ -92,7 +95,7 @@ LOCK_FILE_RE = re.compile(r"^intent/([^/]+)/(spec\.lock\.json|lock-log\.md)$")
 LOCKED_SPEC_RE = re.compile(r"^intent/([^/]+)/spec\.md$")
 BA_SNAPSHOT_RE = re.compile(r"^docs/([^/]+)/srs/ba/")
 HUMAN_ONLY_COMMANDS = [
-    r"sdlc_trace\.py\s+(--root\s+\S+\s+)?(lock|unlock|approve-plan)\b",
+    r"sdlc_trace\.py\s+(--root\s+\S+\s+)?(lock|unlock|approve-plan|allow-close)\b",
     r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bln\b).*docs/\S*/srs/ba/",
     r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bln\b).*(spec\.lock\.json|lock-log\.md)",
 ]
@@ -107,6 +110,12 @@ PLACEHOLDER = re.compile(r"(?i)(example|changeme|dummy|placeholder|your[_-]|xxx|
 def block(msg):
     sys.stderr.write("[sdlc-kit] " + msg.strip() + "\n")
     sys.exit(2)
+
+
+def ask(msg):
+    json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
+                                      "permissionDecisionReason": "[sdlc-kit] " + msg.strip()}}, sys.stdout)
+    sys.exit(0)
 
 
 def git_toplevel(path):
@@ -280,22 +289,70 @@ def check_ba_snapshot(root, rel, tool):
           "or corrections to the BA as a Jira comment.")
 
 
-def check_mcp(tool, cfg):
+def close_approval(root, key, kind):
+    try:
+        with open(os.path.join(root, CLOSE_FILE), encoding="utf-8") as fh:
+            record = json.load(fh).get(key.upper()) or {}
+    except (OSError, ValueError):
+        return None
+    return record if record.get("to") == kind else None
+
+
+def check_transition(root, guard, ti):
+    key = str(ti.get("issueIdOrKey") or "?").upper()
+    if ti.get("sprintId") is not None or ti.get("assignToBacklog"):
+        block(f"Company profile: moving `{key}` into a sprint or the backlog is sprint planning, which belongs "
+              "to the PO. Ask the user to do it in Jira.")
+    name = str(ti.get("transitionName") or "").strip()
+    if not name:
+        block("Company profile: pass `transitionName` (from listJiraIssueTransitions), not only the id, "
+              "so the guard can tell which status the transition leads to.")
+    extra = f" It also sets {', '.join(sorted(k for k in ('fields', 'update') if ti.get(k)))}." \
+        if ti.get("fields") or ti.get("update") else ""
+    closing = re.search(guard.get("closing_transitions") or "(?!)", name)
+    if not closing:
+        ask(f"Move Jira `{key}` through transition `{name}`.{extra} Approve only for a ticket you own.")
+    kind = "cancel" if re.search(r"(?i)cancel|reject", name) else "done"
+    record = close_approval(root, key, kind)
+    if not record:
+        block(f"Company profile: `{name}` closes `{key}` ({kind}), which stays blocked until a human records "
+              f"the evidence: Done only after QA confirms OK, Cancel only after the cancellation is decided. "
+              f"The user runs `.sdlc/bin/sdlc_trace.py allow-close {key} --to {kind} --evidence <link> --by <name>`.")
+    ask(f"Close Jira `{key}` through `{name}` ({kind}).{extra} Evidence recorded by {record.get('by')} "
+        f"at {record.get('at')}: {record.get('evidence')}")
+
+
+def check_mcp(root, tool, ti, cfg):
     if not tool.startswith("mcp__") or cfg.get("profile") != "company":
         return
-    guard = cfg.get("mcp_guard") or {}
+    guard = dict(DEFAULTS["mcp_guard"], **(cfg.get("mcp_guard") or {}))
     parts = tool.split("__", 2)
     if len(parts) < 3:
         return
     server, action = parts[1], parts[2]
     if not any(s.lower() in server.lower() for s in guard.get("servers") or []):
         return
+    inputs = ti
+    if action == "executeDestructive":
+        block("Company profile: destructive Jira/Confluence operations are not allowed for Claude. "
+              "Ask the user to do it.")
+    if action == "executeWrite":
+        action = str(ti.get("name") or "")
+        inputs = ti.get("inputs") if isinstance(ti.get("inputs"), dict) else {}
+        if not action:
+            block("Company profile: executeWrite without an operation name.")
     if guard.get("allow") and re.search(guard["allow"], action):
+        return
+    if TRANSITION_ACTION.search(action):
+        check_transition(root, guard, inputs)
         return
     if guard.get("block") and re.search(guard["block"], action):
         block(f"Company profile: `{action}` would change Jira/Confluence. Here they are read-only for Claude, "
-              "except comments (which the user approves before posting). Stories, AC, status and pages "
-              "belong to the BA/PO; draft the change as a comment for them instead.")
+              "except comments (which the user approves before posting) and status transitions (which the user "
+              "confirms). Stories, AC, sprint and pages belong to the BA/PO; draft the change as a comment.")
+    if tool.endswith("__executeWrite"):
+        ask(f"Jira/Confluence write `{action}` with inputs {json.dumps(inputs, ensure_ascii=False)[:300]}. "
+            "Approve only if it changes nothing the BA/PO owns.")
 
 
 def load_trace(root):
@@ -429,7 +486,7 @@ def check_bash(cmd, cfg):
     for pattern in HUMAN_ONLY_COMMANDS:
         if re.search(pattern, cmd):
             block("Locking/unlocking a spec, approving a plan, and the BA's SRS snapshot are human-owned. "
-                  "Ask the user to run `.sdlc/bin/sdlc_trace.py lock|unlock|approve-plan <feature> --by <name>` "
+                  "Ask the user to run `.sdlc/bin/sdlc_trace.py lock|unlock|approve-plan <feature> --by <name>` (or `allow-close <KEY>` for a Jira Done/Cancel) "
                   "in their own terminal; new SRS versions come in as new files via /sdlc-srs-import.")
     for pattern in cfg.get("tamper_command_patterns") or []:
         if re.search(pattern, cmd):
@@ -542,7 +599,7 @@ def main():
             r, rel = pairs[0]
             post_edit(r, rel, cfg if r == root else load_config(r))
     elif mode == "pre-mcp":
-        check_mcp(tool, cfg)
+        check_mcp(root, tool, ti, cfg)
     elif mode == "prompt":
         m = re.match(r"^\s*/([\w:.-]+)(.*)$", payload.get("prompt") or "", re.S)
         if m:

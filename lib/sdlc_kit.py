@@ -688,7 +688,7 @@ class Kit:
         data["profile"] = profile
         self.backup(rel)
         self.write_text(rel, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-        say("ok", f"profile = {profile}" + (" (SRS của BA trên Confluence; Jira/Confluence chỉ đọc + comment)"
+        say("ok", f"profile = {profile}" + (" (SRS của BA trên Confluence; Jira/Confluence: đọc và comment; chuyển trạng thái phải được người xác nhận; Done/Cancel cần allow-close)"
                                              if profile == "company" else " (Claude + BA-Kit viết SRS)"))
 
     def install_mcp(self, mode, url):

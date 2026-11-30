@@ -114,6 +114,7 @@
       "atlassian"
     ],
     "allow": "(?i)comment",
-    "block": "(?i)^(create|edit|update|transition|delete|move|archive|assign|add|link|set|post|put|remove|upload)"
+    "block": "(?i)^(create|edit|update|transition|delete|move|archive|assign|add|link|set|post|put|remove|upload)",
+    "closing_transitions": "(?i)\\b(done|cancel\\w*|close\\w*|resolve\\w*|reject\\w*)\\b"
   }
 }

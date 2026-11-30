@@ -383,6 +383,24 @@ def cmd_unlock(root, args):
     return 0
 
 
+def cmd_allow_close(root, args):
+    path = os.path.join(root, ".sdlc", "jira-close.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            records = json.load(fh)
+    except (OSError, ValueError):
+        records = {}
+    key = args.key.upper()
+    records[key] = {"to": args.to, "evidence": args.evidence, "by": args.by, "at": now_str()}
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(records, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    rule = "QA đã xác nhận OK" if args.to == "done" else "đã chốt Cancel"
+    print(f"[ok] {key}: cho phép Claude đề xuất chuyển {args.to} ({rule}; bằng chứng: {args.evidence}). "
+          "Claude Code vẫn hỏi anh trước khi chuyển.")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="sdlc_trace", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -401,10 +419,16 @@ def main(argv=None):
     ap_.add_argument("--plan", help="đường dẫn plan (mặc định: intent/<feature>/plan-ref.md)")
     u = sub.add_parser("unlock"); u.add_argument("feature"); u.add_argument("--by", required=True)
     u.add_argument("--reason", required=True, help="ví dụ: CR-12 đổi rule giảm giá")
+    ac = sub.add_parser("allow-close", help="profile company: mở Done/Cancel của một ticket Jira cho Claude (vẫn hỏi người)")
+    ac.add_argument("key", help="ví dụ ZT-123")
+    ac.add_argument("--to", required=True, choices=["done", "cancel"])
+    ac.add_argument("--evidence", required=True, help="link comment QA xác nhận OK hoặc quyết định Cancel")
+    ac.add_argument("--by", required=True)
     args = ap.parse_args(argv)
     root = find_root(args.root)
     return {"status": cmd_status, "sources": cmd_sources, "check": cmd_check, "lock": cmd_lock,
-            "unlock": cmd_unlock, "approve-plan": cmd_approve_plan}[args.cmd](root, args)
+            "unlock": cmd_unlock, "approve-plan": cmd_approve_plan,
+            "allow-close": cmd_allow_close}[args.cmd](root, args)
 
 
 if __name__ == "__main__":

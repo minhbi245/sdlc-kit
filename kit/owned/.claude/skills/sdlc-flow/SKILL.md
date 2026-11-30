@@ -47,7 +47,7 @@ Không chắc S hay M: chọn M. Không chắc M hay L: chọn L.
 | Chưa readiness review | `/sdlc-srs-review <slug>` (chế độ readiness; dùng BA-Kit `/gap`, `/user-flow`, `/erd`, `/api-map`, `/test-cases` để phân tích, `/srs` chỉ để chuẩn hóa) | — |
 | BLOCKED vì câu hỏi | Đăng comment từ `analysis/questions-for-ba.md` (người dùng duyệt nội dung) → chờ BA | **BA** trả lời hoặc ra version mới |
 | BA ra version SRS mới | `/sdlc-srs-import <slug>` → readiness review lại | — |
-BA-Kit không viết lại SRS, user story hay AC chính thức ở profile company; `/jira` chỉ dùng để kiểm tra drift; hook chặn ghi lên Jira/Confluence trừ comment.
+BA-Kit không viết lại SRS, user story hay AC chính thức ở profile company; `/jira` chỉ dùng để kiểm tra drift; hook cho đọc và comment; chuyển trạng thái ticket hiện hộp xác nhận cho người; Done/Cancel bị chặn cho tới khi người chạy `sdlc_trace.py allow-close <KEY> --to done|cancel --evidence <link> --by "<Tên>"` (Done: QA đã xác nhận OK; Cancel: đã chốt hủy); sửa story/AC/sprint, tạo/xóa ticket, sửa trang Confluence bị chặn.
 
 ## Điều hướng: chốt spec và build (giống nhau ở hai profile, khác theo hạng)
 | Trạng thái | Hạng M | Hạng L |
@@ -59,7 +59,7 @@ BA-Kit không viết lại SRS, user story hay AC chính thức ở profile comp
 | Sẵn sàng code | `claude --worktree <slug>` → `/ak-cook <plan.md> --tdd`; hoặc giao trọn: `/sdlc-atoz <slug>` (một lần Confirm, tự chạy tới PR, mỗi AC có bằng chứng) | như M; `/sdlc-atoz` chạy đúng plan đã duyệt |
 | Code xong | `/ak-test`, `/ak-code-review --pending`, BA-Kit `/doc-drift <slug>` | như M |
 | Review sạch | `/ak-ship` → PR → CI review + **đồng nghiệp approve** | như M |
-| Đã merge | Personal: BA-Kit `/jira` nếu dùng. Company: comment cập nhật trên ticket (người duyệt); trạng thái do BA/PO | như M |
+| Đã merge | Personal: BA-Kit `/jira` nếu dùng. Company: comment build cho QA (số build, PR, cách test lại; người duyệt nội dung) rồi đề xuất transition sang trạng thái chờ test (người xác nhận trong hộp thoại). Done chỉ sau khi QA xác nhận OK, Cancel chỉ khi đã chốt hủy: người chạy `allow-close` trước | như M |
 | Phát hành | `/sdlc-release` → **release manager** duyệt | như M |
 | `[DRIFT]` | Personal: `/cr` → người `unlock` → sửa → review → chốt lại. Company: `/sdlc-srs-import` (version mới) → `/cr` để phân tích ảnh hưởng tới code của mình → người `unlock` → cập nhật spec → chốt lại | như M |
 | Sự cố / lỗi lặp | `/sdlc-lesson` | như M |
@@ -80,7 +80,7 @@ Sau `/ak-plan`, ghi đường dẫn plan vào `intent/<slug>/plan-ref.md` (một
 - Không build trong cloud thread của Projects (không nạp `.claude/settings.json`, skills, `.mcp.json`).
 
 ## Nguyên tắc
-- Không vượt cổng người duyệt; không chạy `sdlc_trace.py lock/unlock/approve-plan` (hook chặn); không hạ hạng L xuống M.
+- Không vượt cổng người duyệt; không chạy `sdlc_trace.py lock/unlock/approve-plan/allow-close` (hook chặn); không hạ hạng L xuống M.
 - Profile company: không sửa SRS/story/AC/trạng thái của BA; mọi thứ gửi BA là comment người dùng đã duyệt.
 
 ## Định dạng trả lời
