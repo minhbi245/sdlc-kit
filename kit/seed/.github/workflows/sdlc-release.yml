@@ -1,0 +1,36 @@
+# sdlc-kit: deploy/rollback production — do release manager kích hoạt và duyệt.
+# Cấu hình: Settings → Environments → `production` → Required reviewers = release manager.
+# File này là của bạn: thay các bước TODO bằng lệnh deploy thật của repo.
+name: sdlc-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: deploy hoặc rollback
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+      version:
+        description: "Phiên bản, ví dụ 1.4.0"
+        required: true
+
+jobs:
+  staging:
+    if: inputs.action == 'deploy'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy to staging
+        run: echo "TODO: deploy v${{ inputs.version }} lên staging" && exit 1
+
+  production:
+    needs: [staging]
+    if: always() && (inputs.action == 'rollback' || needs.staging.result == 'success')
+    runs-on: ubuntu-latest
+    environment: production   # job dừng ở đây chờ release manager duyệt
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy or rollback production
+        run: echo "TODO: ${{ inputs.action }} v${{ inputs.version }} trên production" && exit 1

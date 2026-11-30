@@ -1,0 +1,115 @@
+{
+  "base_branch": "main",
+  "fix_branch_patterns": [
+    "fix/*",
+    "bugfix/*",
+    "hotfix/*"
+  ],
+  "test_globs": [
+    "**/test/**",
+    "**/tests/**",
+    "**/__tests__/**",
+    "**/spec/**",
+    "**/*_test.*",
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/test_*.py"
+  ],
+  "protected_paths": [
+    ".claude/hooks/**",
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".sdlc/**",
+    ".agentkit/**",
+    "ops/bands.yaml",
+    ".github/workflows/**",
+    "REVIEW.md",
+    ".env",
+    ".env.*",
+    "!.env.example"
+  ],
+  "release_command_patterns": [
+    "\\bterraform\\s+(apply|destroy)\\b",
+    "\\bkubectl\\b.*\\b(apply|delete|rollout|scale|set)\\b.*prod",
+    "\\bhelm\\s+(upgrade|install|uninstall|rollback)\\b.*prod",
+    "\\bgit\\s+push\\b.*\\s(--force|-f)(\\s|$)",
+    "\\bgit\\s+push\\b.*[\\s:](main|master|production)(\\s|$)",
+    "\\bgit\\s+tag\\s+(?!-l\\b|--list\\b|-n\\d*\\b|--contains\\b|--points-at\\b|--sort\\b|--merged\\b)\\S",
+    "\\bgh\\s+release\\s+create\\b",
+    "\\b(npm|pnpm|yarn)\\s+publish\\b",
+    "\\bdeploy\\b.*\\bprod(uction)?\\b"
+  ],
+  "tamper_command_patterns": [
+    "(>|>>|\\btee\\b|\\bsed\\s+-i|\\brm\\b|\\bmv\\b|\\bcp\\b|\\bchmod\\b|\\bln\\b|\\btruncate\\b).*(\\.claude/hooks|\\.claude/settings(\\.local)?\\.json|\\.sdlc/)",
+    "\\brm\\s+-[a-zA-Z]*r[a-zA-Z]*\\s+(/|~|\\$HOME)(\\s|$)"
+  ],
+  "secret_allow_patterns": [],
+  "formatters": {
+    ".py": [
+      "ruff format {file}"
+    ],
+    ".js,.jsx,.ts,.tsx,.mjs,.cjs,.json,.css,.scss,.html,.vue,.svelte": [
+      "npx --no-install prettier --write {file}"
+    ],
+    ".go": [
+      "gofmt -w {file}"
+    ],
+    ".rs": [
+      "rustfmt {file}"
+    ]
+  },
+  "linters": {
+    ".py": [
+      "ruff check {file}"
+    ],
+    ".js,.jsx,.ts,.tsx,.mjs,.cjs,.vue,.svelte": [
+      "npx --no-install eslint {file}"
+    ],
+    ".go": [
+      "go vet ./..."
+    ]
+  },
+  "lint_timeout_sec": 30,
+  "gated_commands": [
+    "ak-plan",
+    "ak-cook"
+  ],
+  "gate_require_feature": false,
+  "srs_review_path": "docs/{feature}/srs/{feature}-srs-review.md",
+  "trace_sources": [
+    "intent/{feature}/intent.md",
+    "intent/{feature}/spec.md",
+    "docs/{feature}/srs/**",
+    "docs/{feature}/userstories/**",
+    "docs/{feature}/usecases/**",
+    "docs/{feature}/integration/**",
+    "docs/{feature}/jira/**",
+    "docs/{feature}/analysis/**",
+    "docs/{feature}/design/**",
+    "design/{feature}/**"
+  ],
+  "trace_exclude": [
+    "*-preview.html",
+    "*-srs-review.md",
+    ".DS_Store",
+    "*.pyc"
+  ],
+  "jira": {
+    "default_jql": "project = PROJ AND statusCategory != Done AND type in (Story, Bug, Task) ORDER BY priority DESC, updated DESC",
+    "max_results": 50,
+    "ready_statuses": [
+      "Ready for BA",
+      "To Do",
+      "Backlog"
+    ]
+  },
+  "profile": "personal",
+  "default_tier": "M",
+  "mcp_guard": {
+    "servers": [
+      "atlassian"
+    ],
+    "allow": "(?i)comment",
+    "block": "(?i)^(create|edit|update|transition|delete|move|archive|assign|add|link|set|post|put|remove|upload)"
+  }
+}

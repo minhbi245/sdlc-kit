@@ -1,0 +1,542 @@
+#!/usr/bin/env python3
+"""sdlc-kit guard — deterministic hooks for the AI-native SDLC playbook.
+
+Registered in .claude/settings.json by the sdlc-kit installer:
+  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-edit   (PreToolUse: Edit|Write|MultiEdit|NotebookEdit)
+  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-bash   (PreToolUse: Bash)
+  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" post-edit  (PostToolUse: Edit|Write|MultiEdit)
+  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" prompt     (UserPromptSubmit: gate /ak-plan, /ak-cook)
+  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-skill  (PreToolUse: Skill — same gate when Claude calls it)
+  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-mcp    (PreToolUse: mcp__.* — company profile: Jira/Confluence read + comment only)
+
+Exit 2 blocks the tool call (PreToolUse) or sends feedback to Claude (PostToolUse).
+Config: .sdlc/config.json (protected path; only humans edit it).
+
+Note: hooks are a guardrail, not a complete security boundary. Pair them with the
+sandbox, managed settings, branch protection and CI environment approvals.
+"""
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+
+DEFAULTS = {
+    "base_branch": "main",
+    "fix_branch_patterns": ["fix/*", "bugfix/*", "hotfix/*"],
+    "test_globs": [
+        "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**",
+        "**/*_test.*", "**/*.test.*", "**/*.spec.*", "**/test_*.py",
+    ],
+    "protected_paths": [
+        ".claude/hooks/**", ".claude/settings.json", ".claude/settings.local.json", ".sdlc/**", ".agentkit/**",
+        "ops/bands.yaml", ".github/workflows/**", "REVIEW.md",
+        ".env", ".env.*", "!.env.example",
+    ],
+    "release_command_patterns": [
+        r"\bterraform\s+(apply|destroy)\b",
+        r"\bkubectl\b.*\b(apply|delete|rollout|scale|set)\b.*prod",
+        r"\bhelm\s+(upgrade|install|uninstall|rollback)\b.*prod",
+        r"\bgit\s+push\b.*\s(--force|-f)(\s|$)",
+        r"\bgit\s+push\b.*[\s:](main|master|production)(\s|$)",
+        r"\bgit\s+tag\s+(?!-l\b|--list\b|-n\d*\b|--contains\b|--points-at\b|--sort\b|--merged\b)\S",
+        r"\bgh\s+release\s+create\b",
+        r"\b(npm|pnpm|yarn)\s+publish\b",
+        r"\bdeploy\b.*\bprod(uction)?\b",
+    ],
+    "tamper_command_patterns": [
+        r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\bchmod\b|\bln\b|\btruncate\b).*(\.claude/hooks|\.claude/settings(\.local)?\.json|\.sdlc/)",
+        r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*\s+(/|~|\$HOME)(\s|$)",
+    ],
+    "secret_allow_patterns": [],
+    "formatters": {
+        ".py": ["ruff format {file}"],
+        ".js,.jsx,.ts,.tsx,.mjs,.cjs,.json,.css,.scss,.html,.vue,.svelte": ["npx --no-install prettier --write {file}"],
+        ".go": ["gofmt -w {file}"],
+        ".rs": ["rustfmt {file}"],
+    },
+    "linters": {
+        ".py": ["ruff check {file}"],
+        ".js,.jsx,.ts,.tsx,.mjs,.cjs,.vue,.svelte": ["npx --no-install eslint {file}"],
+        ".go": ["go vet ./..."],
+    },
+    "lint_timeout_sec": 30,
+    "profile": "personal",
+    "default_tier": "M",
+    "mcp_guard": {
+        "servers": ["atlassian"],
+        "allow": "(?i)comment",
+        "block": "(?i)^(create|edit|update|transition|delete|move|archive|assign|add|link|set|post|put|remove|upload)",
+    },
+}
+
+SECRET_PATTERNS = [
+    ("AWS access key", r"AKIA[0-9A-Z]{16}"),
+    ("private key", r"-----BEGIN (RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY-----"),
+    ("GitHub token", r"\bgh[pousr]_[A-Za-z0-9]{36,}\b"),
+    ("GitHub fine-grained token", r"\bgithub_pat_[A-Za-z0-9_]{50,}\b"),
+    ("Anthropic API key", r"\bsk-ant-[A-Za-z0-9_\-]{20,}"),
+    ("OpenAI API key", r"\bsk-(proj-)?[A-Za-z0-9_\-]{32,}"),
+    ("Slack token", r"\bxox[abprs]-[A-Za-z0-9\-]{10,}"),
+    ("Google API key", r"\bAIza[0-9A-Za-z_\-]{35}\b"),
+    ("Stripe live key", r"\b(sk|rk)_live_[0-9A-Za-z]{20,}"),
+    ("hard-coded credential",
+     r"(?i)\b(api[_-]?key|secret|passwd|password|access[_-]?token|auth[_-]?token)\b\s*[:=]\s*['\"]([^'\"\s]{12,})['\"]"),
+]
+# Spec-lock rules are always enforced (not overridable from .sdlc/config.json).
+LOCK_FILE_RE = re.compile(r"^intent/([^/]+)/(spec\.lock\.json|lock-log\.md)$")
+LOCKED_SPEC_RE = re.compile(r"^intent/([^/]+)/spec\.md$")
+BA_SNAPSHOT_RE = re.compile(r"^docs/([^/]+)/srs/ba/")
+HUMAN_ONLY_COMMANDS = [
+    r"sdlc_trace\.py\s+(--root\s+\S+\s+)?(lock|unlock|approve-plan)\b",
+    r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bln\b).*docs/\S*/srs/ba/",
+    r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bln\b).*(spec\.lock\.json|lock-log\.md)",
+]
+GATED_DEFAULT = ["ak-plan", "ak-cook"]
+FEATURE_RE = r"[a-z0-9][a-z0-9._-]*"
+PLACEHOLDER = re.compile(r"(?i)(example|changeme|dummy|placeholder|your[_-]|xxx|<|\$\{|\{\{|process\.env|os\.environ|getenv|fake|test|sample)")
+
+
+# ---------------------------------------------------------------- helpers
+def block(msg):
+    sys.stderr.write("[sdlc-kit] " + msg.strip() + "\n")
+    sys.exit(2)
+
+
+def git_toplevel(path):
+    try:
+        res = subprocess.run(["git", "-C", path, "rev-parse", "--show-toplevel"],
+                             capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return os.path.realpath(res.stdout.strip()) if res.returncode == 0 and res.stdout.strip() else None
+
+
+def candidate_roots(payload):
+    """Session roots, most specific first.
+
+    In a worktree session (desktop sub-sessions, `claude --worktree`, EnterWorktree) Claude Code keeps
+    ${CLAUDE_PROJECT_DIR} at the main checkout but passes the worktree in the hook's `cwd`. Rules must
+    apply to the worktree's own files, so the git top-level of `cwd` comes first.
+    """
+    roots = []
+    cwd = payload.get("cwd")
+    if cwd and os.path.isdir(cwd):
+        top = git_toplevel(cwd)
+        if top:
+            roots.append(top)
+    env_root = os.environ.get("CLAUDE_PROJECT_DIR")
+    if env_root:
+        roots.append(os.path.realpath(env_root))
+    if not roots:
+        roots.append(os.path.realpath(cwd or os.getcwd()))
+    out = []
+    for r in roots:
+        if r not in out:
+            out.append(r)
+    return out
+
+
+def project_root(payload):
+    return candidate_roots(payload)[0]
+
+
+def roots_for_path(payload, path):
+    """Every session root that contains `path`, innermost first, as (root, rel) pairs.
+
+    Rules are checked against each, so a file is protected whether it is reached from its own
+    worktree, from the main checkout (.claude/worktrees/<name>/...), or by absolute path.
+    """
+    if not path:
+        return []
+    base = candidate_roots(payload)[0]
+    full = os.path.realpath(path if os.path.isabs(path) else os.path.join(base, path))
+    roots = []
+    parent = os.path.dirname(full)
+    while parent and not os.path.isdir(parent):
+        parent = os.path.dirname(parent)
+    own = git_toplevel(parent) if parent else None
+    for r in ([own] if own else []) + candidate_roots(payload):
+        if r not in roots:
+            roots.append(r)
+    out = []
+    for root in roots:
+        rel = os.path.relpath(full, root)
+        if not rel.startswith(".."):
+            out.append((root, rel.replace(os.sep, "/")))
+    return out
+
+
+def load_config(root, strict=True):
+    path = os.path.join(root, ".sdlc", "config.json")
+    cfg = dict(DEFAULTS)
+    if not os.path.exists(path):
+        return cfg
+    try:
+        with open(path, encoding="utf-8") as fh:
+            user = json.load(fh)
+    except (OSError, ValueError) as exc:
+        if not strict:  # never lock the user out of the prompt box
+            return cfg
+        # Fail closed: a broken policy file must not silently disable the policy.
+        block(f".sdlc/config.json cannot be read ({exc}). Ask a human to fix it; edits are blocked until then.")
+    cfg.update(user)
+    return cfg
+
+
+def glob_to_regex(pattern):
+    pat = pattern.strip()
+    if pat.endswith("/"):
+        pat += "**"
+    anchored = "/" in pat.rstrip("/")
+    i, out = 0, ""
+    while i < len(pat):
+        c = pat[i]
+        if pat.startswith("**/", i):
+            out += "(?:.*/)?"
+            i += 3
+        elif pat.startswith("**", i):
+            out += ".*"
+            i += 2
+        elif c == "*":
+            out += "[^/]*"
+            i += 1
+        elif c == "?":
+            out += "[^/]"
+            i += 1
+        else:
+            out += re.escape(c)
+            i += 1
+    if not anchored:
+        out = "(?:.*/)?" + out  # no slash: match at any depth, like .gitignore
+    return re.compile("^" + out + "$")
+
+
+def match_paths(rel, patterns):
+    """Last matching pattern wins; '!pattern' un-matches. Returns the matching pattern or None."""
+    hit = None
+    for raw in patterns:
+        neg = raw.startswith("!")
+        pat = raw[1:] if neg else raw
+        if glob_to_regex(pat).match(rel):
+            hit = None if neg else raw
+    return hit
+
+
+def git(root, *args):
+    try:
+        res = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return res.stdout.strip() if res.returncode == 0 else None
+
+
+def new_content(tool, ti):
+    if tool == "Write":
+        return ti.get("content") or ""
+    if tool == "Edit":
+        return ti.get("new_string") or ""
+    if tool == "MultiEdit":
+        return "\n".join(e.get("new_string") or "" for e in ti.get("edits") or [])
+    if tool == "NotebookEdit":
+        return ti.get("new_source") or ""
+    return ""
+
+
+# ---------------------------------------------------------------- checks
+def check_protected(rel, cfg):
+    pat = match_paths(rel, cfg["protected_paths"])
+    if pat:
+        block(f"`{rel}` is a protected path (matches `{pat}` in .sdlc/config.json). "
+              "Only a human may change it. Explain the change you need and ask the user to make it.")
+
+
+def check_spec_lock(root, rel):
+    m = LOCK_FILE_RE.match(rel)
+    if m:
+        block(f"`{rel}` is the spec-lock record for `{m.group(1)}`. Only a human changes it, "
+              "via `.sdlc/bin/sdlc_trace.py lock|unlock` in their own terminal.")
+    m = LOCKED_SPEC_RE.match(rel)
+    if m and os.path.exists(os.path.join(root, "intent", m.group(1), "spec.lock.json")):
+        block(f"Spec `{m.group(1)}` is locked. Requirement changes go through BA-Kit `/cr`; then a human runs "
+              f"`.sdlc/bin/sdlc_trace.py unlock {m.group(1)} --by <name> --reason <CR-id>` before the spec is edited.")
+
+
+def check_ba_snapshot(root, rel, tool):
+    """The BA's SRS snapshot (docs/<f>/srs/ba/) is append-only: a new version is a new file."""
+    m = BA_SNAPSHOT_RE.match(rel)
+    if not m:
+        return
+    if tool == "Write" and not os.path.exists(os.path.join(root, rel)):
+        return
+    block(f"`{rel}` is part of the BA's SRS snapshot for `{m.group(1)}` and is never edited. "
+          "The BA owns the SRS: import a new version as a new file with /sdlc-srs-import, and send questions "
+          "or corrections to the BA as a Jira comment.")
+
+
+def check_mcp(tool, cfg):
+    if not tool.startswith("mcp__") or cfg.get("profile") != "company":
+        return
+    guard = cfg.get("mcp_guard") or {}
+    parts = tool.split("__", 2)
+    if len(parts) < 3:
+        return
+    server, action = parts[1], parts[2]
+    if not any(s.lower() in server.lower() for s in guard.get("servers") or []):
+        return
+    if guard.get("allow") and re.search(guard["allow"], action):
+        return
+    if guard.get("block") and re.search(guard["block"], action):
+        block(f"Company profile: `{action}` would change Jira/Confluence. Here they are read-only for Claude, "
+              "except comments (which the user approves before posting). Stories, AC, status and pages "
+              "belong to the BA/PO; draft the change as a comment for them instead.")
+
+
+def load_trace(root):
+    path = os.path.join(root, ".sdlc", "bin")
+    if not os.path.exists(os.path.join(path, "sdlc_trace.py")):
+        return None
+    sys.path.insert(0, path)
+    sys.dont_write_bytecode = True  # keep the repo clean: no __pycache__ under .sdlc/bin
+    try:
+        import sdlc_trace  # noqa: E402
+    except Exception:  # pragma: no cover - broken trace script must not crash the guard
+        return None
+    return sdlc_trace
+
+
+def resolve_feature(root, args, trace):
+    for pattern in (rf"intent/({FEATURE_RE})/", rf"docs/({FEATURE_RE})/"):
+        m = re.search(pattern, args)
+        if m and not m.group(1).startswith("_"):
+            return m.group(1)
+    for f in trace.features(root):
+        ref = os.path.join(root, "intent", f, "plan-ref.md")
+        if os.path.exists(ref):
+            target = open(ref, encoding="utf-8").read().strip().splitlines()[:1]
+            if target and target[0] and (target[0] in args or os.path.dirname(target[0]) in args.split()):
+                return f
+    return None
+
+
+def gate(root, cfg, name, args, who):
+    name = (name or "").lstrip("/").split(":")[-1]
+    if name not in (cfg.get("gated_commands") or GATED_DEFAULT):
+        return
+    if who == "human" and "--sdlc-skip-gate" in args:
+        return
+    trace = load_trace(root)
+    if trace is None:
+        return
+    feature = resolve_feature(root, args, trace)
+    if feature is None:
+        if cfg.get("gate_require_feature"):
+            block(f"/{name} must reference a feature spec, e.g. `/{name} intent/<feature>/spec.md` "
+                  "(gate_require_feature is on in .sdlc/config.json).")
+        return
+    tier = trace.feature_tier(root, feature, cfg)
+    state, det = trace.check(root, feature)
+    if state == "drift":
+        files = det["changed"] + det["added"] + det["removed"]
+        listing = "\n".join("  - " + f for f in files[:15])
+        block(f"/{name} blocked: sources of `{feature}` changed after the spec was locked "
+              f"({det['lock'].get('locked_at')}):\n{listing}\n"
+              "Run BA-Kit /cr for the change (company: ask the BA / import the new SRS version), "
+              "then unlock, update the spec and lock again.")
+    if state == "unlocked":
+        if name == "ak-plan" and tier == "M":
+            if os.path.exists(os.path.join(root, "intent", feature, "spec.md")):
+                return  # tier M: plan may be drafted before the lock; spec + plan are approved together at lock
+            block(f"/{name} blocked: `{feature}` has no spec yet. Run /sdlc-spec {feature} first.")
+        block(f"/{name} blocked: the spec for `{feature}` (tier {tier}) is not locked yet. Finish the SRS review "
+              f"and /sdlc-spec, then a human runs `.sdlc/bin/sdlc_trace.py lock {feature} --by <name>`. "
+              "Check with `/sdlc-flow " + feature + "`.")
+    if name == "ak-cook" and tier == "L" and not det["lock"].get("plan_approved"):
+        block(f"/{name} blocked: `{feature}` is tier L, so its plan needs its own approval. After reading the plan, "
+              f"a human runs `.sdlc/bin/sdlc_trace.py approve-plan {feature} --by <name>`.")
+
+
+def check_test_lock(root, rel, cfg):
+    if os.environ.get("SDLC_ALLOW_TEST_EDIT") == "1":
+        return
+    if not match_paths(rel, cfg["test_globs"]):
+        return
+    branch = git(root, "rev-parse", "--abbrev-ref", "HEAD")
+    if not branch or not match_paths(branch, cfg["fix_branch_patterns"]):
+        return
+    if git(root, "cat-file", "-e", f"HEAD:{rel}") is None:
+        return  # new, untracked test file: allowed
+    # Phase = commits made since this branch was created. The branch reflog's oldest entry is the
+    # creation point, which works when a fix/* branch starts from a feature branch (worktree
+    # baseRef "head"); fall back to the merge-base with the base branch if the reflog is gone.
+    start = None
+    reflog = git(root, "reflog", "show", "--format=%H", f"refs/heads/{branch}")
+    if reflog:
+        start = reflog.splitlines()[-1]
+    if not start:
+        base = cfg.get("base_branch", "main")
+        start = git(root, "merge-base", "HEAD", base) or git(root, "merge-base", "HEAD", f"origin/{base}")
+    if not start:
+        return  # cannot tell the phase; do not guess
+    count = git(root, "rev-list", "--count", f"{start}..HEAD")
+    if count and int(count) >= 1:
+        block(f"Bug-fix branch `{branch}`: test file `{rel}` is already committed, so it is locked. "
+              "Fix the code so the committed failing test passes; do not change the test. "
+              "If the test itself is wrong, stop and tell the user (they can relaunch with SDLC_ALLOW_TEST_EDIT=1).")
+
+
+def check_secrets(rel, text, cfg):
+    if not text:
+        return
+    allow = [re.compile(p) for p in cfg.get("secret_allow_patterns") or []]
+    for name, pattern in SECRET_PATTERNS:
+        for m in re.finditer(pattern, text):
+            found = m.group(0)
+            if name == "hard-coded credential" and PLACEHOLDER.search(m.group(2)):
+                continue
+            if any(a.search(found) for a in allow):
+                continue
+            block(f"Possible {name} in the content for `{rel}`. Never write credentials into files; "
+                  "read them from environment variables or the secret manager instead. "
+                  "If this is a false positive, ask a human to add an allow pattern in .sdlc/config.json.")
+
+
+def check_bash(cmd, cfg):
+    for pattern in HUMAN_ONLY_COMMANDS:
+        if re.search(pattern, cmd):
+            block("Locking/unlocking a spec, approving a plan, and the BA's SRS snapshot are human-owned. "
+                  "Ask the user to run `.sdlc/bin/sdlc_trace.py lock|unlock|approve-plan <feature> --by <name>` "
+                  "in their own terminal; new SRS versions come in as new files via /sdlc-srs-import.")
+    for pattern in cfg.get("tamper_command_patterns") or []:
+        if re.search(pattern, cmd):
+            block("This command would modify sdlc-kit's guardrails or delete broadly "
+                  f"(matched `{pattern}`). Ask a human to do it.")
+    for pattern in cfg.get("release_command_patterns") or []:
+        if re.search(pattern, cmd):
+            block("Release/production action blocked (tiered autonomy). The agent prepares releases; "
+                  "the release manager authorizes them in CI (GitHub environment `production`). "
+                  f"Matched `{pattern}`. Use /sdlc-release to prepare the release PR and notes instead.")
+
+
+FORCE_ADD_RE = re.compile(r"\bgit\b[^;&|]*\badd\b[^;&|]*\s(--force|-[a-zA-Z]*f[a-zA-Z]*)(\s|$)")
+
+
+def installed_local(root):
+    try:
+        with open(os.path.join(root, ".sdlc", "manifest.json"), encoding="utf-8") as fh:
+            return json.load(fh).get("mode") == "local"
+    except (OSError, ValueError):
+        return False
+
+
+def check_local_force_add(roots, cmd):
+    if FORCE_ADD_RE.search(cmd) and any(installed_local(r) for r in roots):
+        block("sdlc-kit is installed with --local: its files (intent/, docs/, design/, .sdlc/, CLAUDE.local.md, …) "
+              "stay out of git, and `git add -f` would commit them. Stage paths without -f; if the user wants the "
+              "kit files in git, they run `install.sh --shared` themselves.")
+
+
+def tool_available(root, tokens):
+    if not tokens:
+        return False
+    if tokens[0] == "npx":
+        name = next((t for t in tokens[1:] if not t.startswith("-")), None)
+        return bool(name) and os.path.exists(os.path.join(root, "node_modules", ".bin", name))
+    return shutil.which(tokens[0]) is not None
+
+
+def commands_for(table, ext):
+    for keys, cmds in (table or {}).items():
+        if ext in [k.strip() for k in keys.split(",")]:
+            return cmds
+    return []
+
+
+def post_edit(root, rel, cfg):
+    full = os.path.join(root, rel)
+    if not os.path.isfile(full):
+        return
+    ext = os.path.splitext(rel)[1].lower()
+    timeout = int(cfg.get("lint_timeout_sec", 30))
+    for cmd in commands_for(cfg.get("formatters"), ext):
+        tokens = [t.replace("{file}", full) for t in shlex.split(cmd)]
+        if tool_available(root, tokens):
+            try:
+                subprocess.run(tokens, cwd=root, capture_output=True, timeout=timeout)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    problems = []
+    for cmd in commands_for(cfg.get("linters"), ext):
+        tokens = [t.replace("{file}", full) for t in shlex.split(cmd)]
+        if not tool_available(root, tokens):
+            continue
+        try:
+            res = subprocess.run(tokens, cwd=root, capture_output=True, text=True, timeout=timeout)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if res.returncode != 0:
+            out = (res.stdout + res.stderr).strip()
+            problems.append(f"$ {cmd.replace('{file}', rel)}\n{out[:3000]}")
+    if problems:
+        block(f"Lint failed after editing `{rel}`. Fix these before moving on:\n\n" + "\n\n".join(problems))
+
+
+# ---------------------------------------------------------------- main
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    try:
+        payload = json.load(sys.stdin)
+    except ValueError:
+        payload = {}
+    root = project_root(payload)
+    cfg = load_config(root, strict=mode != "prompt")
+    tool = payload.get("tool_name", "")
+    ti = payload.get("tool_input") or {}
+
+    if mode == "pre-edit":
+        if tool not in EDIT_TOOLS:
+            return
+        pairs = roots_for_path(payload, ti.get("file_path") or ti.get("notebook_path"))
+        for r, rel in pairs:
+            rcfg = cfg if r == root else load_config(r)
+            check_spec_lock(r, rel)
+            check_ba_snapshot(r, rel, tool)
+            check_protected(rel, rcfg)
+            check_test_lock(r, rel, rcfg)
+        if pairs:
+            r, rel = pairs[0]
+            check_secrets(rel, new_content(tool, ti), cfg if r == root else load_config(r))
+    elif mode == "pre-bash":
+        if tool == "Bash":
+            check_bash(ti.get("command") or "", cfg)
+            check_local_force_add(candidate_roots(payload), ti.get("command") or "")
+    elif mode == "post-edit":
+        if tool not in EDIT_TOOLS:
+            return
+        pairs = roots_for_path(payload, ti.get("file_path") or ti.get("notebook_path"))
+        if pairs:
+            r, rel = pairs[0]
+            post_edit(r, rel, cfg if r == root else load_config(r))
+    elif mode == "pre-mcp":
+        check_mcp(tool, cfg)
+    elif mode == "prompt":
+        m = re.match(r"^\s*/([\w:.-]+)(.*)$", payload.get("prompt") or "", re.S)
+        if m:
+            gate(root, cfg, m.group(1), m.group(2), "human")
+    elif mode == "pre-skill":
+        name = ti.get("skill") or ti.get("name") or ti.get("command") or ""
+        args = ti.get("args") or ti.get("arguments") or ti.get("input") or ""
+        if not isinstance(args, str):
+            args = json.dumps(args)
+        gate(root, cfg, name, args, "agent")
+    else:
+        sys.stderr.write("usage: sdlc_guard.py pre-edit|pre-bash|post-edit|prompt|pre-skill|pre-mcp < hook-json\n")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,42 @@
+---
+name: sdlc-spec
+description: Viết spec kỹ thuật cho một tính năng từ SRS đã qua review (BA-Kit), user story + AC, design inventory và ticket Jira; đối chiếu policy; chuẩn bị để người chốt bằng sdlc_trace.py lock. Giai đoạn Design của playbook SDLC. Dùng khi gõ /sdlc-spec <feature> hoặc khi cần "chốt spec" trước khi lập plan và code.
+---
+
+# /sdlc-spec — spec kỹ thuật sẵn sàng chốt
+
+Spec là cầu nối giữa tài liệu BA và code: nó **trỏ tới** FR/US/AC/màn hình thay vì chép lại, và thêm thiết kế kỹ thuật, dữ liệu, kiểm chứng, rollback.
+
+## Điều kiện
+- `intent/<feature>/intent.md` có `status: accepted`.
+- Có BA-Kit: `docs/<feature>/srs/<feature>-srs-review.md` có `Verdict: PASS` hoặc `PASS-WITH-NOTES`. Nếu `BLOCKED` hoặc chưa có: dừng, gợi ý `/sdlc-srs-review <feature>`.
+- SRS của BA (`srs_owner: ba` hoặc profile company): phải có bản chụp trong `docs/<feature>/srs/ba/` và review ở chế độ readiness.
+- Không có BA-Kit: chấp nhận intent làm nguồn yêu cầu; viết mục "Phạm vi" bằng yêu cầu R1… như bình thường.
+- Spec đã chốt (`intent/<feature>/spec.lock.json` tồn tại): không sửa được (hook chặn). Thay đổi đi qua BA-Kit `/cr`, rồi người chạy `sdlc_trace.py unlock`.
+
+## Các bước
+1. **Đọc**: SRS, SRS review, user story + AC, user flow, ERD/api-map, design inventory, snapshot Jira, CLAUDE.md, policy skills, và phần code liên quan (chỉ đọc; dùng subagent Explore nếu code lớn).
+2. **Viết `intent/<feature>/spec.md`** từ `intent/_template/spec.md`:
+   - Bảng **Nguồn** với đường dẫn thật.
+   - **Phạm vi lần này**: mỗi dòng R ↔ FR ↔ US ↔ SCR. Mọi FR trong SRS phải hoặc có trong bảng, hoặc nằm trong "Ngoài phạm vi" kèm lý do.
+   - **Thiết kế kỹ thuật**: dựa trên code thật; nêu component trong design inventory map vào component nào của repo (tái dùng hay tạo mới).
+   - **Tiêu chí nghiệm thu**: lấy từ AC đã xác nhận; mỗi AC có cách kiểm chứng tự động. Nếu BA-Kit đã có `/test-cases` hoặc `/playwright-gen`, liên kết tới chúng.
+   - `jira:` và `risk:` trong front-matter.
+   - **SRS của BA**: `srs_version:` = version trong bản chụp (ví dụ `"Confluence v12 (SRS 1.3)"`); "Phạm vi lần này" chỉ gồm FR/AC thuộc phần việc được giao (lấy từ readiness review), phần của người khác ghi ở "Phụ thuộc"; câu trả lời của BA cho từng câu hỏi được dẫn link comment.
+   - **Hạng** (`tier:`): `L` nếu có `risk` hoặc tính năng chạm thanh toán, dữ liệu, bảo mật, API công khai, kiến trúc; còn lại `M`. Có `risk` thì công cụ luôn tính là L.
+   - Ghi chú mở từ review `PASS-WITH-NOTES` và cách xử lý từng cái.
+3. **Policy**: gọi subagent `sdlc-policy-reviewer`. Có vấn đề `open` → `status: needs-policy-review`; không có → để `status: draft`.
+4. **Tự kiểm**: chạy `.sdlc/bin/sdlc_trace.py sources <feature>` để xem danh sách file sẽ được chốt; báo nếu thiếu nguồn quan trọng (ví dụ chưa có snapshot Jira hay design inventory mà intent có nhắc).
+5. **Bàn giao**: tóm tắt số FR trong/ngoài phạm vi, số AC, risk, vấn đề policy, và hướng dẫn chốt:
+   ```
+   # Người duyệt (tech lead / product owner) chạy trong terminal của mình:
+   .sdlc/bin/sdlc_trace.py lock <feature> --by "<Tên>"
+   git add intent/<feature> && git commit -m "spec-lock: <feature>"   # bỏ dòng này khi kit cài --local
+   ```
+   - **Hạng M:** nên chạy `/ak-plan --tdd intent/<feature>/spec.md` trước khi chốt (cổng cho phép), ghi `intent/<feature>/plan-ref.md`, để người đọc spec và plan một lần; lệnh `lock` khi đó duyệt luôn plan.
+   - **Hạng L:** chốt spec trước, rồi `/ak-plan --hard`, rồi người chạy `.sdlc/bin/sdlc_trace.py approve-plan <feature> --by "<Tên>"`.
+
+## Không được
+- Không tự đặt `status: accepted` hay `locked:`; chỉ `sdlc_trace.py lock` làm việc đó. Claude cũng không chạy lock/unlock/approve-plan (hook chặn).
+- Không hạ `tier` từ L xuống M để bỏ bớt bước duyệt.
+- Không chép nguyên văn SRS vào spec.

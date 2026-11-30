@@ -1,0 +1,197 @@
+# sdlc-kit 0.3.0
+
+Bộ cài harness SDLC AI-native theo [The AI-Native SDLC Playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook) của Anthropic. Nó nối **BA-Kit** (phân tích nghiệp vụ) với **AgentKit** (lập plan và code) bằng một cổng duy nhất: **spec phải được người chốt trước khi plan và code**.
+
+```
+Jira ──/sdlc-intake──┐
+Claude Design ──/sdlc-design-import──┤
+                     ▼
+        intent/<feature>/intent.md ──(PO duyệt)
+                     ▼
+  BA-Kit: /brainstorm /meet → /srs → /user-flow → /userstory → /ac (+ /erd /sequence /api-map)
+                     ▼
+        /sdlc-srs-review  ── Verdict: PASS | PASS-WITH-NOTES | BLOCKED ──(BLOCKED: quay lại BA-Kit)
+                     ▼
+        /sdlc-spec → [NGƯỜI] .sdlc/bin/sdlc_trace.py lock <feature> --by "Tên"
+                     ▼  (hook chặn /ak-plan, /ak-cook nếu chưa chốt hoặc drift)
+  AgentKit: /ak-plan --tdd → /ak-plan validate → /ak-cook → /ak-test → /ak-code-review → /ak-ship
+                     ▼
+  CI review (REVIEW.md) → người approve → BA-Kit /jira, /doc-drift → /sdlc-release → /sdlc-lesson
+```
+
+## Hai profile: cá nhân và công ty
+
+Một máy dùng được cho cả hai: profile đặt theo repo (`profile` trong `.sdlc/config.json`, hoặc `install.sh --profile`), và từng tính năng có thể ghi đè bằng `srs_owner: self|ba` trong `intent.md`.
+
+| | `personal` (mặc định) | `company` |
+|---|---|---|
+| Ai viết SRS | Claude + BA-Kit (`/srs`, `/userstory`, `/ac`) | BA công ty, trên Confluence, chốt version trong ticket Jira |
+| SRS trong repo | `docs/<f>/srs/<f>-spec.md`, sửa được | Bản chụp đúng version: `docs/<f>/srs/ba/<ngày>-v<version>.md`, **chỉ thêm file mới, không sửa** (hook) |
+| BA-Kit dùng để | Viết và phân tích | Phân tích: `/gap`, `/user-flow`, `/erd`, `/api-map`, `/test-cases`, `/doc-drift`; `/srs` chỉ để chuẩn hóa bản chụp; `/ac` chỉ để đề xuất AC gửi BA |
+| Bước phân tích | `/sdlc-srs-review` chế độ review | `/sdlc-srs-review` chế độ **readiness**: chỉ phần việc được giao, đủ để code chưa, câu hỏi gửi BA (`docs/<f>/analysis/questions-for-ba.md`) |
+| Jira / Confluence | Đọc; ghi qua BA-Kit `/jira` | Đọc + **comment** (người duyệt nội dung). Hook chặn tạo/sửa/chuyển trạng thái ticket, sửa trang |
+| Drift | Mình sửa SRS | BA ra version mới → `/sdlc-srs-import` thêm bản chụp mới → spec báo DRIFT |
+| Chốt spec | Cần review PASS | Cần thêm `srs_version` trong spec và bản chụp trong `srs/ba/` |
+
+Luồng company: `/sdlc-intake SHOP-88` → `/sdlc-srs-import <slug>` → `/sdlc-design-import` → `/sdlc-srs-review` (readiness; hỏi BA nếu BLOCKED) → `/sdlc-spec` → chốt → build.
+
+## Phân hạng: S, M, L
+
+| Hạng | Khi nào | Cổng |
+|---|---|---|
+| **S** | Việc nhỏ không gắn tính năng (typo, cấu hình, refactor nhỏ) | Không cổng: `/ak-cook "<mô tả>"` → PR (đồng nghiệp approve) |
+| **M** (mặc định) | Tính năng thường | `/ak-plan` được chạy khi đã có spec; người đọc **spec + plan một lần** rồi `lock` (lock ghi luôn duyệt plan); `/ak-cook` cần đã chốt |
+| **L** | Có `risk` (thanh toán, dữ liệu, bảo mật, API công khai, kiến trúc) hoặc `tier: L` | `/ak-plan` cần đã chốt; `/ak-cook` cần thêm `sdlc_trace.py approve-plan <f> --by "<Tên>"` |
+
+Spec có `risk` luôn là L, kể cả khi ghi `tier: M`.
+
+## Bug: `/sdlc-bug <KEY>`
+
+Đọc ticket, tìm điều khoản SRS/spec mô tả hành vi đúng, rồi chia làn: **hotfix** (production đang lỗi: `hotfix/*` từ tag production, sửa tối thiểu, release manager duyệt, sau đó `/sdlc-lesson`) · **làm rõ trước** (SRS mơ hồ: soạn comment cho BA, người duyệt rồi đăng) · **đúng thiết kế** (không sửa, trả lời kèm điều khoản) · **hạng L** (đi như tính năng) · **hạng S** (`fix/<KEY>`, test tái hiện fail → commit → sửa → PR). Mọi làn có sửa code: test tái hiện commit trước, hook khóa test.
+
+## Ai lo phần nào
+
+| Giai đoạn | BA-Kit | sdlc-kit | AgentKit |
+|---|---|---|---|
+| Plan | `/prd`, `/discover` | `/sdlc-intake` (đọc, lọc Jira), `/sdlc-intent` | — |
+| Clarify | `/brainstorm`, `/meet` | — | `/ak-brainstorm` (hướng kỹ thuật) |
+| Design | `/user-flow`, wireframe, `/figma` | `/sdlc-design-import` (Claude Design) | — |
+| Specify | `/srs`, `/userstory`, `/ac`, sơ đồ | — | — |
+| Analyze | `/gap` | `/sdlc-srs-review` + subagent `sdlc-srs-analyst` | — |
+| Lock | `/cr` khi đổi yêu cầu | `/sdlc-spec`, `sdlc_trace.py lock/unlock/check`, cổng hook | — |
+| Build | — | hook: bảo vệ đường dẫn, chặn secret, lint | `/ak-plan`, `/ak-cook` |
+| Test | `/test-cases`, `/playwright-gen`, `/doc-drift` | khóa test khi fix bug, `evals/` | `/ak-test` |
+| Deploy | `/jira` (ghi ngược) | `REVIEW.md` + CI review, chặn lệnh production, `/sdlc-release` | `/ak-code-review`, `/ak-ship` |
+| Maintain | — | `ops/bands.yaml`, `sdlc-diagnoser`, `/sdlc-lesson` | — |
+| Điều phối | `/dashboard` | `/sdlc-flow` | `/ak-agentkit` |
+
+Tên lệnh không trùng nhau: BA-Kit không có tiền tố (`/srs`), AgentKit là `/ak-*`, sdlc-kit là `/sdlc-*` và `policy-*`.
+
+## Cài đặt
+
+```bash
+cd /path/to/your-repo
+git checkout -b chore/sdlc-kit
+
+# 1. BA-Kit: chép .claude/ và _templates/ của BA-Kit vào repo theo hướng dẫn của BA-Kit
+# 2. AgentKit (scope project)
+ak kit init
+# 3. sdlc-kit — cài SAU hai kit trên để gộp hook đúng
+/path/to/sdlc-kit/install.sh --dry-run
+/path/to/sdlc-kit/install.sh --agentkit-docs docs/_engineering
+
+git add -A && git commit -m "chore: install sdlc-kit 0.2.0"
+```
+
+Mở Claude Code trong repo, chạy `/mcp` để đăng nhập Atlassian (OAuth).
+
+BA-Kit và AgentKit có thể cài ở scope project (`<repo>/.claude/skills`) hoặc scope user (`~/.claude/skills`); installer và `doctor.sh` nhận cả hai, ưu tiên scope project. BA-Kit được nhận cả tên không tiền tố (`srs`) lẫn tên có tiền tố `ba-` (`ba-srs`), và phần "Bước tiếp theo" in đúng tên lệnh đang cài. Bản ở scope user chỉ có trên máy bạn: đồng nghiệp, CI và cloud thread không có các lệnh đó, nên với repo dùng chung nhóm vẫn nên cài vào repo. sdlc-kit thì luôn cài vào repo (hook, spec-lock, cấu hình và CI thuộc từng repo).
+
+| Tùy chọn | Ý nghĩa |
+|---|---|
+| `--agentkit-docs DIR` | đặt `paths.docs` của AgentKit sang thư mục khác (ví dụ `docs/_engineering`) vì BA-Kit dùng `docs/` |
+| `--jira auto\|yes\|no` | thêm Atlassian MCP vào `.mcp.json` (auto: khi thấy BA-Kit; bỏ qua nếu đã có) |
+| `--jira-url URL` | mặc định `https://mcp.atlassian.com/v1/mcp/authv2`; Atlassian có hướng dẫn mới dùng `https://mcp.atlassian.com/v2/mcp`, chọn theo tài liệu hiện hành của Atlassian |
+| `--profile personal\|company` | đặt profile của repo; `company` tự thêm Atlassian MCP |
+| `--local` | file của kit chỉ nằm trên máy này, không vào git (xem mục dưới); lần cài sau giữ chế độ này |
+| `--shared` | chuyển về chế độ mặc định: file của kit được commit để dùng chung |
+| `--agentkit auto\|yes\|no`, `--no-ci`, `--force`, `--target DIR`, `--dry-run` | như bản 0.1 |
+
+### Chế độ local: chỉ giữ trên máy
+Dùng `install.sh --local` khi chưa muốn đưa intent, spec, SRS và cấu hình của kit lên GitHub (công ty hay cá nhân).
+- Ghi một khối `# sdlc-kit` vào `.git/info/exclude` (không bao giờ được push) gồm `intent/`, `design/`, `docs/`, `plans/`, `.sdlc/`, các file kit cài, `CLAUDE.local.md`, `.claude/settings.local.json`, và `.mcp.json`, `.agentkit/` nếu chúng chưa nằm trong git. File đã nằm trong git (ví dụ `docs/` có sẵn của repo) không bị ảnh hưởng.
+- Không sửa file đã được git theo dõi: hook vào `.claude/settings.local.json`, luật vào `CLAUDE.local.md`; `.mcp.json` đã commit thì chỉ in lệnh `claude mcp add --transport http atlassian --scope local <url>`; `.agentkit/` đã commit thì bỏ qua prefs AgentKit (AgentKit không có scope local).
+- Không cài `.github/workflows`, không sửa `.gitignore`. Hook chặn Claude chạy `git add -f`/`--force`.
+- `doctor.sh` báo lỗi nếu file của kit đã bị commit hoặc stage.
+- Worktree và sub-session: installer ghi khối `# sdlc-kit` vào `.worktreeinclude` (cũng nằm trong exclude; dòng bạn tự thêm được giữ) để Claude Code chép `intent/`, `docs/`, `plans/`, `.sdlc/`, hook, skill, `CLAUDE.local.md` và `.claude/settings.local.json` sang worktree mới. Áp dụng cho `claude --worktree`, subagent `isolation: worktree` và phiên song song của app desktop; không áp dụng cho `git worktree add` gõ tay, và bị bỏ qua khi có hook `WorktreeCreate` (`doctor.sh` cảnh báo). Nếu `.worktreeinclude` đã nằm trong git thì installer không sửa và cảnh báo.
+- Bản chép là ảnh chụp lúc tạo worktree: chốt spec trước khi tạo worktree. File sinh ra trong worktree (plan, báo cáo, `plan-ref.md`) không tự về checkout chính; chép tay nếu cần giữ.
+- Lịch sử chốt (`lock-log.md`) chỉ nằm trên đĩa.
+- Khi cần đưa lên git: `install.sh --shared`, rồi commit như bình thường.
+
+Cài lại hoặc nâng cấp: chạy lại `install.sh` (idempotent; file kit bạn đã sửa tay được giữ; khóa cấu hình mới được bổ sung vào `.sdlc/config.json`, giá trị cũ giữ nguyên). Kiểm tra: `doctor.sh`; nên chạy sau mỗi lần cập nhật BA-Kit hoặc AgentKit. Gỡ: `uninstall.sh` (giữ intent/, docs/, design/, lock và cấu hình của bạn).
+
+## Một tính năng từ đầu đến cuối
+
+Mỗi tính năng có **một slug** dùng chung: `intent/<feature>/`, `docs/<feature>/` (BA-Kit), `design/<feature>/`.
+
+1. **Jira** — `/sdlc-intake "project = SHOP AND sprint in openSprints() AND statusCategory != Done"`
+   Đọc ticket qua Atlassian MCP (không ghi), loại ticket xong/trùng/đã xử lý, phân loại *sẵn sàng / cần làm rõ / ngoài phạm vi*, gom theo epic thành tính năng, ghi báo cáo `docs/_intake/…`. Với tính năng bạn chọn: `docs/<feature>/jira/snapshot.md` và `intent/<feature>/intent.md` (`source: [SHOP-12, SHOP-15]`).
+2. **Product owner** đổi intent sang `status: accepted`.
+3. **Làm rõ** — BA-Kit `/brainstorm`, `/meet` cho các câu hỏi mở.
+4. **Claude Design** — trong Claude Design: Export → *Handoff to Claude Code* → Copy command (hoặc tải ZIP). Trong Claude Code: `/sdlc-design-import <feature>` rồi dán lệnh/đường dẫn. Bundle vào `design/<feature>/handoff/`, inventory (màn hình, trạng thái, trường, nội dung chữ, component, token) vào `docs/<feature>/design/design-inventory.md`. **Không code ở bước này.**
+5. **SRS** — BA-Kit `/srs <feature>` (đầu vào: intent, snapshot, inventory) → `/user-flow` → `/userstory` → `/ac`; thêm `/erd`, `/sequence`, `/api-map` khi cần.
+6. **Phân tích SRS** — `/sdlc-srs-review <feature>`: chạy `/gap` của BA-Kit, gọi subagent độc lập, kiểm tra đầy đủ / nhất quán / thiết kế / mơ hồ / kiểm chứng / luồng lỗi / dữ liệu / NFR / policy, lập ma trận *Jira → FR → US/AC → màn hình → test*, ghi `docs/<feature>/srs/<feature>-srs-review.md` với `Verdict:`. BLOCKED thì sửa bằng lệnh BA-Kit được gợi ý rồi chạy lại.
+7. **Spec** — `/sdlc-spec <feature>`: spec kỹ thuật trỏ tới FR/US/AC/SCR (không chép SRS), thêm thiết kế kỹ thuật, dữ liệu/API, kiểm chứng, rollback; kiểm policy.
+8. **Chốt** — tech lead/PO chạy trong terminal của mình:
+   ```bash
+   .sdlc/bin/sdlc_trace.py lock <feature> --by "Lan (Tech Lead)"
+   git add intent/<feature> && git commit -m "spec-lock: <feature>"
+   ```
+   Lệnh này kiểm tra intent `accepted`, review `PASS`/`PASS-WITH-NOTES`, không còn `needs-policy-review`; đặt spec `accepted`; ghi `spec.lock.json` chứa sha256 của mọi nguồn (intent, spec, SRS, story, Jira snapshot, design bundle, inventory) và nhật ký `lock-log.md`.
+9. **Build** — `/ak-plan --tdd intent/<feature>/spec.md` (risk cao: `--hard` → `/ak-plan red-team` → `/ak-plan validate`), ghi đường dẫn plan vào `intent/<feature>/plan-ref.md`, duyệt plan, rồi `claude --worktree <feature>` → `/ak-cook <plan.md> --tdd` → `/ak-test` → `/ak-code-review --pending` → `/ak-ship`.
+10. **Sau merge** — BA-Kit `/doc-drift <feature>` (code khớp tài liệu không), `/jira` cập nhật story; `/sdlc-release` khi phát hành.
+
+Không nhớ đang ở đâu: `/sdlc-flow <feature>`. Toàn cảnh: `.sdlc/bin/sdlc_trace.py status`.
+
+### Khi yêu cầu hoặc thiết kế thay đổi sau khi chốt
+`sdlc_trace.py check` (và cổng hook) báo **DRIFT** kèm danh sách file đổi. Quy trình: BA-Kit `/cr` (phân tích ảnh hưởng) → người chạy `sdlc_trace.py unlock <feature> --by "…" --reason "CR-12 …"` → cập nhật SRS/spec → `/sdlc-srs-review` → chốt lại. Mọi lần chốt/mở đều nằm trong `lock-log.md` và git.
+
+## Chạy song song bằng sub-session
+
+Phù hợp với phiên con trong app desktop (mỗi phiên con bật **Worktree**), `claude --worktree <tên>`, và subagent `isolation: worktree`.
+
+```
+Phiên cha (thư mục chính, nhánh feat/<f> đã commit spec-lock)
+ ├─ /sdlc-flow status, /sdlc-intake, cập nhật docs/_shared/
+ ├─ Phiên con A  [worktree] → /ak-plan → (duyệt) → /ak-cook → /ak-test → /ak-ship → báo PR
+ └─ Phiên con B  [worktree] → tính năng khác đã chốt → … → báo PR
+```
+
+- **Hook đúng trong worktree.** Claude Code giữ `${CLAUDE_PROJECT_DIR}` ở thư mục chính và truyền worktree qua trường `cwd`; từ 0.2.1 hook đọc `cwd`, nên khóa spec, đường dẫn bảo vệ, khóa test và cổng `/ak-*` áp dụng cho file của chính worktree (kể cả khi phiên chính sửa file trong `.claude/worktrees/…`).
+- **Lock đi theo nhánh.** sdlc-kit đặt `worktree.baseRef: "head"` (chỉ khi bạn chưa đặt) để worktree mới mang theo commit spec-lock. Nếu worktree tạo từ `main` chưa có lock, cổng chặn `/ak-plan`: an toàn, chỉ cần commit lock rồi mở lại.
+- **Khóa test khi fix bug** tính từ lúc tạo nhánh `fix/*` (theo reflog), nên nhánh fix tách từ nhánh tính năng vẫn được viết test tái hiện trước.
+- **Phân tích chạy tuần tự** (hoặc mỗi tính năng một worktree) vì BA-Kit ghi file chung trong `docs/_shared/`.
+- **Cloud thread của Projects không nạp** `.claude/settings.json`, skills hay `.mcp.json` của repo: không có hook và cổng. Chỉ dùng cloud thread cho việc đọc/phân tích; build chạy ở phiên local hoặc SSH. Lớp bảo vệ còn lại ở cloud là branch protection, CI review và environment approval.
+- Nhớ commit `.claude/` (settings, hooks, skills của cả ba kit) để mọi worktree đều có.
+
+## Cổng và hook
+
+| Hook | Làm gì |
+|---|---|
+| `UserPromptSubmit` → `prompt` | Bạn gõ `/ak-plan` hoặc `/ak-cook` trỏ tới một tính năng (`intent/<f>/…`, `docs/<f>/…`, hoặc plan trong `plan-ref.md`) mà spec chưa chốt hoặc đang drift → lệnh không chạy, hiện lý do. Việc nhỏ không gắn tính năng (`/ak-cook "sửa typo"`) vẫn chạy. Cố ý bỏ qua: thêm `--sdlc-skip-gate`. |
+| `PreToolUse: Skill` → `pre-skill` | Cùng cổng khi chính Claude gọi skill `ak-plan`/`ak-cook`; Claude không dùng được `--sdlc-skip-gate`. |
+| `PreToolUse: Edit/Write…` → `pre-edit` | Chặn sửa spec đã chốt, `spec.lock.json`, `lock-log.md`; `protected_paths`; file test đã commit trên nhánh `fix/*`; nội dung dạng secret. |
+| `PreToolUse: mcp__.*` → `pre-mcp` | Profile company: chặn tool Atlassian tạo/sửa/chuyển trạng thái/xóa (cho phép đọc và comment). |
+| `PreToolUse: Bash` → `pre-bash` | Chặn Claude chạy `sdlc_trace.py lock/unlock` hay xóa/sửa file lock; lệnh release/production; lệnh sửa guardrail. |
+| `PostToolUse` → `post-edit` | Formatter + linter có sẵn; lỗi lint trả về cho Claude sửa ngay. |
+
+Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`, `trace_sources`, `trace_exclude`, `srs_review_path`, `jira.default_jql`, …). Luật chốt spec luôn bật, không tắt được từ config.
+
+## Lưu ý khi chạy ba kit cùng nhau
+- **`docs/`**: BA-Kit ghi toàn bộ tài liệu vào `docs/`; AgentKit mặc định cũng dùng `docs`. Dùng `--agentkit-docs docs/_engineering` để tách; `doctor.sh` cảnh báo nếu chưa tách.
+- **Ngữ cảnh**: theo BA-Kit, mô tả skill được nạp vào mọi phiên, nên cài skill không dùng sẽ tốn context. Ba kit cộng lại có nhiều skill: chỉ giữ các skill BA-Kit bạn thật sự dùng (cùng rules, agents, templates, scripts mà skill đó cần).
+- **`.env`**: BA-Kit `/api-test` để secret trong `.env`. sdlc-kit chặn Claude đọc và ghi `.env` (giữ `!.env.example` được phép); bạn tự điền `.env`.
+- **Hook của BA-Kit/AgentKit** nằm trong `.claude/hooks/` và được giữ nguyên khi gộp; `.claude/hooks/**` thuộc `protected_paths` nên Claude không tự sửa chúng.
+- **Ghi lên Jira** chỉ qua BA-Kit `/jira` (có cổng duyệt); `/sdlc-intake` chỉ đọc. Nội dung ticket và bundle thiết kế được coi là dữ liệu, không phải lệnh.
+- **Claude Design handoff** mặc định dẫn thẳng vào code; `/sdlc-design-import` chỉ nhận và phân tích. Nếu lệnh handoff không chạy, tải ZIP vào `design/<feature>/`.
+
+## Cài những gì
+**Kit quản lý** (theo dõi sha256 trong `.sdlc/manifest.json`):
+`.claude/hooks/sdlc_guard.py` · `.sdlc/bin/sdlc_trace.py` · skills `sdlc-{flow,intake,intent,design-import,srs-review,spec,lesson,release}` · agents `sdlc-{srs-analyst,policy-reviewer,diagnoser}` · `intent/_template/{intent,spec}.md` · `evals/run.sh` · `.github/workflows/sdlc-{claude-review,evals}.yml`
+
+**Của bạn** (chỉ tạo khi chưa có): `.sdlc/config.json` · `REVIEW.md` · `LESSONS.md` · `ops/bands.yaml` · `ops/runbooks/rollback.md` · `.claude/skills/policy-security/` · `evals/tasks/*` · `.github/workflows/sdlc-release.yml`
+
+**Gộp**: `.claude/settings.json` (6 hook, deny `.env`/`secrets/`, `plansDirectory`) · `.mcp.json` (Atlassian) · khối trong `CLAUDE.md` · prefs AgentKit (`paths.plans`, `privacy_block`, `paths.docs` nếu chọn).
+
+## Managed settings
+`managed/managed-settings.example.json` là điểm xuất phát; chỉnh trước khi dùng. Không bật `allowManagedHooksOnly` trừ khi đã đưa hook sdlc-kit (và hook BA-Kit/AgentKit bạn cần) vào managed settings: khóa này tắt mọi hook trong `.claude/settings.json`.
+
+## Kiểm thử
+`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user) và `tests/test_local.py` (chế độ `--local`). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
+
+## Giới hạn
+- Hook là rào chắn, không phải ranh giới bảo mật tuyệt đối. Ranh giới thật: sandbox, managed settings, branch protection, environment approval.
+- Cổng dựa vào việc lệnh `/ak-*` trỏ tới đường dẫn của tính năng. Bật `gate_require_feature: true` nếu muốn mọi `/ak-plan`/`/ak-cook` phải gắn tính năng.
+- Chưa thử với BA-Kit, AgentKit, Atlassian MCP và Claude Design thật; tên tool Jira và định dạng bundle có thể khác, các skill được viết để đọc theo ý nghĩa thay vì tên cứng. Hook MCP nhận diện thao tác ghi theo động từ đầu tên tool (`create`, `edit`, `update`, `transition`…): kiểm tra lại với danh sách tool thật (`/mcp`) và chỉnh `mcp_guard` nếu cần.
+- Đọc version cũ của trang Confluence phụ thuộc tool Atlassian MCP; không đọc được thì `/sdlc-srs-import` dừng và hỏi, không tự chọn version.
+- Bộ phát hiện bất thường cho `bands.yaml` không có sẵn.

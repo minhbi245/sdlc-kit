@@ -1,0 +1,411 @@
+#!/usr/bin/env python3
+"""sdlc_trace — chốt spec (spec lock) và phát hiện drift giữa spec và tài liệu nguồn.
+
+Nguồn của một tính năng <feature> (cấu hình bằng `trace_sources` trong .sdlc/config.json):
+  intent/<feature>/intent.md, intent/<feature>/spec.md      (sdlc-kit)
+  docs/<feature>/srs/**, userstories/**, usecases/**, ...   (BA-Kit)
+  docs/<feature>/jira/**                                    (snapshot ticket Jira từ /sdlc-intake)
+  docs/<feature>/design/**, design/<feature>/**             (inventory + handoff bundle Claude Design)
+
+Lệnh:
+  sdlc_trace.py status                         bảng trạng thái mọi tính năng
+  sdlc_trace.py sources <feature>              liệt kê file nguồn sẽ được chốt
+  sdlc_trace.py check [<feature>]              0 = đã chốt và khớp, 1 = drift, 2 = chưa chốt
+  sdlc_trace.py lock <feature> --by "Tên"      CHỈ NGƯỜI chạy (hook chặn Claude): chốt spec
+  sdlc_trace.py unlock <feature> --by "Tên" --reason "CR-12 ..."   mở khóa để sửa (sau /cr)
+  sdlc_trace.py approve-plan <feature> --by "Tên"   CHỈ NGƯỜI chạy: duyệt plan (bắt buộc với hạng L)
+
+Hạng: M (mặc định) = chốt spec và duyệt plan trong một lần; L (spec có `risk`, hoặc `tier: L`) = chốt spec,
+rồi duyệt plan riêng. Việc nhỏ không gắn tính năng (hạng S) không đi qua cổng nào.
+Profile company (hoặc intent `srs_owner: ba`): SRS là của BA, bản chụp nằm ở docs/<feature>/srs/ba/,
+và spec phải ghi `srs_version`.
+
+Lock ghi intent/<feature>/spec.lock.json và nhật ký intent/<feature>/lock-log.md.
+"""
+import argparse
+import datetime
+import fnmatch
+import glob
+import hashlib
+import json
+import os
+import re
+import sys
+
+DEFAULT_SOURCES = [
+    "intent/{feature}/intent.md",
+    "intent/{feature}/spec.md",
+    "docs/{feature}/srs/**",
+    "docs/{feature}/userstories/**",
+    "docs/{feature}/usecases/**",
+    "docs/{feature}/integration/**",
+    "docs/{feature}/jira/**",
+    "docs/{feature}/analysis/**",
+    "docs/{feature}/design/**",
+    "design/{feature}/**",
+]
+DEFAULT_EXCLUDE = ["*-preview.html", "*-srs-review.md", ".DS_Store", "*.pyc"]
+DEFAULT_REVIEW = "docs/{feature}/srs/{feature}-srs-review.md"
+VERDICT_RE = re.compile(r"^\s*(?:\*\*)?Verdict(?:\*\*)?\s*:\s*(?:\*\*)?\s*(PASS-WITH-NOTES|PASS|BLOCKED)", re.M | re.I)
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+
+
+def find_root(start=None):
+    # Current directory first: in a worktree (desktop sub-session, claude --worktree) the lock belongs
+    # to the worktree's branch, while CLAUDE_PROJECT_DIR may still point at the main checkout.
+    d = os.path.realpath(start or os.getcwd())
+    while True:
+        # In a git worktree `.git` is a file, not a directory.
+        if os.path.isdir(os.path.join(d, ".sdlc")) or os.path.exists(os.path.join(d, ".git")):
+            return d
+        parent = os.path.dirname(d)
+        if parent == d:
+            return os.path.realpath(start or os.getcwd())
+        d = parent
+
+
+def load_cfg(root):
+    try:
+        with open(os.path.join(root, ".sdlc", "config.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def installed_local(root):
+    try:
+        with open(os.path.join(root, ".sdlc", "manifest.json"), encoding="utf-8") as fh:
+            return json.load(fh).get("mode") == "local"
+    except (OSError, ValueError):
+        return False
+
+
+def lock_path(root, feature):
+    return os.path.join(root, "intent", feature, "spec.lock.json")
+
+
+def sources(root, feature, cfg=None):
+    cfg = cfg if cfg is not None else load_cfg(root)
+    patterns = cfg.get("trace_sources") or DEFAULT_SOURCES
+    exclude = cfg.get("trace_exclude") or DEFAULT_EXCLUDE
+    found = set()
+    for pat in patterns:
+        full = os.path.join(root, pat.replace("{feature}", feature))
+        for path in glob.glob(full, recursive=True):
+            if not os.path.isfile(path):
+                continue
+            rel = os.path.relpath(path, root).replace(os.sep, "/")
+            name = os.path.basename(rel)
+            if any(fnmatch.fnmatch(name, ex) or fnmatch.fnmatch(rel, ex) for ex in exclude):
+                continue
+            found.add(rel)
+    return sorted(found)
+
+
+def fingerprint(root, feature, cfg=None):
+    return {rel: sha(os.path.join(root, rel)) for rel in sources(root, feature, cfg)}
+
+
+def read_lock(root, feature):
+    try:
+        with open(lock_path(root, feature), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def check(root, feature, cfg=None):
+    """Return (state, details). state: unlocked | locked | drift."""
+    lock = read_lock(root, feature)
+    if not lock:
+        return "unlocked", {}
+    now = fingerprint(root, feature, cfg)
+    old = lock.get("files", {})
+    changed = sorted(r for r in now if r in old and now[r] != old[r])
+    added = sorted(r for r in now if r not in old)
+    removed = sorted(r for r in old if r not in now)
+    if changed or added or removed:
+        return "drift", {"changed": changed, "added": added, "removed": removed, "lock": lock}
+    return "locked", {"lock": lock}
+
+
+def features(root):
+    base = os.path.join(root, "intent")
+    if not os.path.isdir(base):
+        return []
+    return sorted(d for d in os.listdir(base) if not d.startswith(("_", ".")) and os.path.isdir(os.path.join(base, d)))
+
+
+def front_matter_value(path, key):
+    try:
+        text = open(path, encoding="utf-8").read()
+    except OSError:
+        return None
+    m = re.match(r"^---\n(.*?)\n---", text, re.S)
+    if not m:
+        return None
+    v = re.search(rf"^{re.escape(key)}:\s*([^#\n]*)", m.group(1), re.M)
+    return v.group(1).strip() if v else None
+
+
+def set_front_matter(path, updates):
+    text = open(path, encoding="utf-8").read()
+    m = re.match(r"^---\n(.*?)\n---", text, re.S)
+    if not m:
+        raise SystemExit(f"[err] {path} không có front-matter")
+    fm = m.group(1)
+    for key, value in updates.items():
+        line = f"{key}: {value}"
+        if re.search(rf"^{re.escape(key)}:.*$", fm, re.M):
+            fm = re.sub(rf"^{re.escape(key)}:.*$", line, fm, count=1, flags=re.M)
+        else:
+            fm += "\n" + line
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("---\n" + fm + "\n---" + text[m.end():])
+
+
+RISK_RE = re.compile(r"[a-z]")
+
+
+def feature_tier(root, feature, cfg=None):
+    """M or L. A spec with any `risk:` entry is L whatever `tier:` says."""
+    cfg = cfg if cfg is not None else load_cfg(root)
+    spec = os.path.join(root, "intent", feature, "spec.md")
+    risk = (front_matter_value(spec, "risk") or "").strip("[] ")
+    if RISK_RE.search(risk):
+        return "L"
+    tier = (front_matter_value(spec, "tier") or front_matter_value(os.path.join(root, "intent", feature, "intent.md"), "tier")
+            or cfg.get("default_tier") or "M").strip().upper()
+    return "L" if tier == "L" else "M"
+
+
+def srs_owner(root, feature, cfg=None):
+    cfg = cfg if cfg is not None else load_cfg(root)
+    own = (front_matter_value(os.path.join(root, "intent", feature, "intent.md"), "srs_owner") or "").strip().lower()
+    if own in ("ba", "self"):
+        return own
+    return "ba" if cfg.get("profile") == "company" else "self"
+
+
+def ba_snapshot_files(root, feature):
+    base = os.path.join(root, "docs", feature, "srs", "ba")
+    if not os.path.isdir(base):
+        return []
+    return sorted(f for f in os.listdir(base) if not f.startswith("."))
+
+
+def plan_ref(root, feature):
+    try:
+        line = open(os.path.join(root, "intent", feature, "plan-ref.md"), encoding="utf-8").read().strip().splitlines()
+    except OSError:
+        return None
+    return line[0].strip() if line and line[0].strip() else None
+
+
+def review_verdict(root, feature, cfg):
+    path = os.path.join(root, (cfg.get("srs_review_path") or DEFAULT_REVIEW).replace("{feature}", feature))
+    if not os.path.exists(path):
+        return None, path
+    m = VERDICT_RE.search(open(path, encoding="utf-8").read())
+    return (m.group(1).upper() if m else None), path
+
+
+def log_event(root, feature, line):
+    path = os.path.join(root, "intent", feature, "lock-log.md")
+    new = not os.path.exists(path)
+    with open(path, "a", encoding="utf-8") as fh:
+        if new:
+            fh.write(f"# Nhật ký chốt spec: {feature}\n\n")
+        fh.write(line + "\n")
+
+
+def now_str():
+    return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+# ---------------------------------------------------------------- commands
+def cmd_status(root, _args):
+    cfg = load_cfg(root)
+    rows = []
+    for f in features(root):
+        intent = front_matter_value(os.path.join(root, "intent", f, "intent.md"), "status") or "-"
+        spec = front_matter_value(os.path.join(root, "intent", f, "spec.md"), "status") or "-"
+        verdict, _ = review_verdict(root, f, cfg)
+        state, det = check(root, f, cfg)
+        if state == "drift":
+            state = f"DRIFT ({len(det['changed']) + len(det['added']) + len(det['removed'])} file)"
+        lk = read_lock(root, f) or {}
+        plan = "approved" if lk.get("plan_approved") else ("ref" if plan_ref(root, f) else "-")
+        rows.append((f, feature_tier(root, f, cfg), srs_owner(root, f, cfg), intent, verdict or "-", spec, state, plan))
+    if not rows:
+        print("Chưa có tính năng nào trong intent/.")
+        return 0
+    head = ("feature", "tier", "srs", "intent", "srs-review", "spec", "lock", "plan")
+    widths = [max(len(str(r[i])) for r in rows + [head]) for i in range(len(head))]
+    for r in [head] + rows:
+        print("  ".join(str(c).ljust(widths[i]) for i, c in enumerate(r)))
+    return 0
+
+
+def cmd_sources(root, args):
+    for rel in sources(root, args.feature):
+        print(rel)
+    return 0
+
+
+def cmd_check(root, args):
+    targets = [args.feature] if args.feature else features(root)
+    worst = 0
+    for f in targets:
+        state, det = check(root, f)
+        if state == "locked":
+            lk = det["lock"]
+            print(f"[ok] {f}: đã chốt bởi {lk.get('locked_by')} lúc {lk.get('locked_at')}, khớp {len(lk.get('files', {}))} file")
+        elif state == "unlocked":
+            print(f"[--] {f}: chưa chốt spec")
+            if args.feature:
+                worst = 2
+        else:
+            print(f"[DRIFT] {f}: tài liệu nguồn đã đổi sau khi chốt ({det['lock'].get('locked_at')})")
+            for k, label in (("changed", "đổi"), ("added", "thêm"), ("removed", "xóa")):
+                for rel in det[k]:
+                    print(f"    {label}: {rel}")
+            print("    → BA chạy /cr cho thay đổi này, rồi người chạy: sdlc_trace.py unlock "
+                  f"{f} --by <tên> --reason <CR-id>, cập nhật spec, chốt lại.")
+            worst = 1
+    return worst
+
+
+def cmd_lock(root, args):
+    f = args.feature
+    cfg = load_cfg(root)
+    if not SLUG_RE.match(f):
+        raise SystemExit(f"[err] tên tính năng không hợp lệ: {f}")
+    spec = os.path.join(root, "intent", f, "spec.md")
+    intent = os.path.join(root, "intent", f, "intent.md")
+    if not os.path.exists(spec):
+        raise SystemExit(f"[err] chưa có {os.path.relpath(spec, root)} (chạy /sdlc-spec {f})")
+    problems = []
+    if (front_matter_value(intent, "status") or "") != "accepted":
+        problems.append("intent.md chưa `status: accepted`")
+    verdict, review = review_verdict(root, f, cfg)
+    if verdict not in ("PASS", "PASS-WITH-NOTES"):
+        problems.append(f"SRS review chưa PASS ({os.path.relpath(review, root)}: {verdict or 'không có'})")
+    if (front_matter_value(spec, "status") or "") == "needs-policy-review":
+        problems.append("spec còn `needs-policy-review`")
+    owner = srs_owner(root, f, cfg)
+    if owner == "ba":
+        version = (front_matter_value(spec, "srs_version") or "").strip()
+        if version in ("", "-"):
+            problems.append("SRS của BA: spec chưa ghi `srs_version` (version SRS đã chốt trên Confluence/Jira)")
+        if not ba_snapshot_files(root, f):
+            problems.append(f"SRS của BA: chưa có bản chụp trong docs/{f}/srs/ba/ (chạy /sdlc-srs-import)")
+    tier = feature_tier(root, f, cfg)
+    if problems and not args.override:
+        print("[err] Chưa chốt được:")
+        for p in problems:
+            print("   - " + p)
+        print("   Sửa các điểm trên, hoặc chốt có chủ đích: --override \"lý do\"")
+        return 1
+    if read_lock(root, f):
+        print(f"[warn] {f} đã chốt trước đó; chốt lại với nguồn hiện tại.")
+    stamp = now_str()
+    set_front_matter(spec, {"status": "accepted", "locked": f"{stamp[:10]} by {args.by}"})
+    files = fingerprint(root, f, cfg)
+    data = {
+        "feature": f, "locked_at": stamp, "locked_by": args.by, "note": args.note or "",
+        "override": args.override or "", "srs_review": verdict, "tier": tier, "srs_owner": owner,
+        "srs_version": (front_matter_value(spec, "srs_version") or "").strip(), "files": files,
+    }
+    ref = plan_ref(root, f)
+    if tier == "M" and ref:
+        # Tier M: the human reads spec and plan in one sitting; locking approves the plan too.
+        data["plan_approved"] = {"plan": ref, "by": args.by, "at": stamp, "with_lock": True}
+    with open(lock_path(root, f), "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    extra = f" — override: {args.override}" if args.override else ""
+    log_event(root, f, f"- {stamp} **LOCK** bởi {args.by}: {len(files)} file, SRS review {verdict or '-'}{extra}"
+                       + (f" — {args.note}" if args.note else ""))
+    print(f"[ok] Đã chốt spec {f} (hạng {tier}, SRS: {'BA ' + data['srs_version'] if owner == 'ba' else 'tự viết'}): "
+          f"{len(files)} file nguồn. "
+          + ("Kit cài --local: intent/ chỉ nằm trên máy này, không commit." if installed_local(root)
+             else f"Commit: git add intent/{f} && git commit -m \"spec-lock: {f}\""))
+    if data.get("plan_approved"):
+        print(f"     Plan {ref} được duyệt cùng lần chốt (hạng M). Bước tiếp theo: /ak-cook {ref} --tdd")
+    elif tier == "L":
+        print(f"     Hạng L: /ak-plan --hard intent/{f}/spec.md → đọc plan → approve-plan {f} --by \"<Tên>\" → /ak-cook")
+    else:
+        print(f"     Bước tiếp theo: /ak-plan --tdd intent/{f}/spec.md")
+    return 0
+
+
+def cmd_approve_plan(root, args):
+    f = args.feature
+    state, det = check(root, f)
+    if state != "locked":
+        print(f"[err] {f}: spec {'chưa chốt' if state == 'unlocked' else 'đang DRIFT'}; chốt spec trước khi duyệt plan.")
+        return 1
+    ref = args.plan or plan_ref(root, f)
+    if not ref or not os.path.exists(os.path.join(root, ref)):
+        print(f"[err] Không thấy plan ({ref or 'chưa có intent/' + f + '/plan-ref.md'}). Chạy /ak-plan trước.")
+        return 1
+    lock = det["lock"]
+    stamp = now_str()
+    lock["plan_approved"] = {"plan": ref, "by": args.by, "at": stamp, "sha256": sha(os.path.join(root, ref))}
+    with open(lock_path(root, f), "w", encoding="utf-8") as fh:
+        json.dump(lock, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    log_event(root, f, f"- {stamp} **PLAN APPROVED** bởi {args.by}: {ref}")
+    print(f"[ok] Đã duyệt plan {ref} cho {f}. Bước tiếp theo: /ak-cook {ref} --tdd")
+    return 0
+
+
+def cmd_unlock(root, args):
+    f = args.feature
+    if not read_lock(root, f):
+        print(f"[skip] {f} chưa chốt.")
+        return 0
+    os.remove(lock_path(root, f))
+    spec = os.path.join(root, "intent", f, "spec.md")
+    if os.path.exists(spec):
+        set_front_matter(spec, {"status": "draft", "locked": "-"})
+    log_event(root, f, f"- {now_str()} **UNLOCK** bởi {args.by}: {args.reason}")
+    print(f"[ok] Đã mở khóa {f}. Cập nhật spec theo {args.reason}, chạy lại /sdlc-srs-review rồi chốt lại.")
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="sdlc_trace", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--root", help="gốc repo (mặc định: tự tìm)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status")
+    s = sub.add_parser("sources")
+    s.add_argument("feature")
+    c = sub.add_parser("check")
+    c.add_argument("feature", nargs="?")
+    lk = sub.add_parser("lock"); lk.add_argument("feature"); lk.add_argument("--by", required=True)
+    lk.add_argument("--note"); lk.add_argument("--override", help="chốt dù chưa đủ điều kiện, ghi lý do")
+    ap_ = sub.add_parser("approve-plan")
+    ap_.add_argument("feature")
+    ap_.add_argument("--by", required=True)
+    ap_.add_argument("--plan", help="đường dẫn plan (mặc định: intent/<feature>/plan-ref.md)")
+    u = sub.add_parser("unlock"); u.add_argument("feature"); u.add_argument("--by", required=True)
+    u.add_argument("--reason", required=True, help="ví dụ: CR-12 đổi rule giảm giá")
+    args = ap.parse_args(argv)
+    root = find_root(args.root)
+    return {"status": cmd_status, "sources": cmd_sources, "check": cmd_check, "lock": cmd_lock,
+            "unlock": cmd_unlock, "approve-plan": cmd_approve_plan}[args.cmd](root, args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

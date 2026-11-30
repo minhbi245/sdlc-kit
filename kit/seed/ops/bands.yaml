@@ -1,0 +1,36 @@
+# ops/bands.yaml — ngưỡng phát hiện bất thường và hành động tương ứng (giai đoạn Maintain).
+# Phát hiện là tất định: trung bình trượt ± k·σ do hệ thống monitoring của bạn tính.
+# Được hook bảo vệ: chỉ người (service owner) sửa file này.
+#
+# sdlc-kit không kèm bộ máy phát hiện; nối monitoring của bạn (Prometheus/Datadog/CloudWatch...)
+# để khi vượt ngưỡng thì gọi hành động dưới đây, ví dụ chạy trong CI:
+#   claude -p "Dùng subagent sdlc-diagnoser: metric=<name> value=<v> sigma=<k> window=<...>"
+
+window: 7d            # cửa sổ tính trung bình trượt và độ lệch chuẩn
+min_samples: 288      # không cảnh báo khi dữ liệu quá ít
+
+metrics:
+  - name: http_5xx_rate
+    source: prometheus
+    query: sum(rate(http_requests_total{status=~"5.."}[5m]))
+    direction: up       # up | down | both
+    owner: team-api
+  - name: p95_latency_ms
+    source: prometheus
+    query: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le)) * 1000
+    direction: up
+    owner: team-api
+
+bands:
+  - sigma: 1
+    action: log                    # chỉ ghi log
+  - sigma: 2
+    action: diagnose               # chạy subagent sdlc-diagnoser (chỉ đọc), đăng kết quả vào kênh sự cố
+  - sigma: 3
+    action: propose                # được mở PR sửa, hoặc chạy runbook đã duyệt dưới đây
+    allowed_runbooks:
+      - ops/runbooks/rollback.md
+    notify: oncall
+
+output:
+  findings_as: intent              # kết quả viết thành intent/<date>-incident-<metric>/intent.md (status: draft)

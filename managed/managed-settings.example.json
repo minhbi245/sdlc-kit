@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./secrets/**)",
+      "Bash(curl *)",
+      "Bash(wget *)"
+    ],
+    "disableBypassPermissionsMode": "disable"
+  },
+  "strictKnownMarketplaces": [
+    { "source": "github", "repo": "YOUR-ORG/approved-claude-plugins" }
+  ],
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "network": {
+      "allowedDomains": ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org", "github.com"],
+      "allowManagedDomainsOnly": true
+    }
+  },
+  "requiredMinimumVersion": "2.1.150",
+  "cleanupPeriodDays": 14
+}

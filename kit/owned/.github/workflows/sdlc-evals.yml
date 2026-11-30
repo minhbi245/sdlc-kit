@@ -1,0 +1,52 @@
+# sdlc-kit: evals liên tục. Chạy theo lịch và mỗi khi CLAUDE.md, skills, agents, hooks hoặc evals thay đổi.
+# Job chạy với quyền đọc repo và một API key; không có credential production.
+name: sdlc-evals
+
+on:
+  schedule:
+    - cron: "17 19 * * 0"   # 02:17 thứ Hai giờ Việt Nam
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: "Chỉ chạy task có id chứa chuỗi này (để trống = tất cả)"
+        required: false
+  pull_request:
+    paths:
+      - "CLAUDE.md"
+      - "REVIEW.md"
+      - ".claude/**"
+      - ".sdlc/**"
+      - "evals/**"
+
+concurrency:
+  group: sdlc-evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Run evals
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVAL_MIN_PASS: "0.8"
+        run: |
+          git config user.email "evals@ci" && git config user.name "sdlc-evals"
+          ./evals/run.sh "${{ github.event.inputs.filter }}"
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: evals/results/
