@@ -108,6 +108,8 @@ Dùng `install.sh --local` khi chưa muốn đưa intent, spec, SRS và cấu h�
 - Lịch sử chốt (`lock-log.md`) chỉ nằm trên đĩa.
 - Khi cần đưa lên git: `install.sh --shared`, rồi commit như bình thường.
 
+**Mặc định cho mọi repo trên máy**: tạo `~/.config/sdlc-kit/config.json` (hoặc `$XDG_CONFIG_HOME/sdlc-kit/config.json`) với `{"default_mode": "local"}`. Thứ tự ưu tiên: cờ `--local`/`--shared` → chế độ đã lưu trong `.sdlc/manifest.json` của repo → `default_mode` → `shared`. Khi một repo đang cài shared mà `default_mode` là local, `doctor.sh` cảnh báo kèm remote mà file kit và CI sẽ được push lên.
+
 Cài lại hoặc nâng cấp: chạy lại `install.sh` (idempotent; file kit bạn đã sửa tay được giữ; khóa cấu hình mới được bổ sung vào `.sdlc/config.json`, giá trị cũ giữ nguyên). Kiểm tra: `doctor.sh`; nên chạy sau mỗi lần cập nhật BA-Kit hoặc AgentKit. Gỡ: `uninstall.sh` (giữ intent/, docs/, design/, lock và cấu hình của bạn).
 
 ## Một tính năng từ đầu đến cuối
@@ -187,7 +189,7 @@ Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`
 `managed/managed-settings.example.json` là điểm xuất phát; chỉnh trước khi dùng. Không bật `allowManagedHooksOnly` trừ khi đã đưa hook sdlc-kit (và hook BA-Kit/AgentKit bạn cần) vào managed settings: khóa này tắt mọi hook trong `.claude/settings.json`.
 
 ## Kiểm thử
-`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user) và `tests/test_local.py` (chế độ `--local`). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
+`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) và `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
 
 ## Giới hạn
 - Hook là rào chắn, không phải ranh giới bảo mật tuyệt đối. Ranh giới thật: sandbox, managed settings, branch protection, environment approval.

@@ -143,10 +143,50 @@ def git_exclude_file(target):
 
 
 def installed_mode(target):
+    return previous_mode(target) or "shared"
+
+
+def previous_mode(target):
+    path = os.path.join(target, MANIFEST)
+    if not os.path.exists(path):
+        return None
     try:
-        return load_json(os.path.join(target, MANIFEST), {}).get("mode", "shared")
+        return load_json(path, {}).get("mode", "shared")
     except ValueError:
         return "shared"
+
+
+def user_config_path():
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "sdlc-kit", "config.json")
+
+
+def user_default_mode():
+    path = user_config_path()
+    try:
+        data = load_json(path, {})
+    except ValueError as exc:
+        say("warn", f"{path} không phải JSON hợp lệ ({exc}); bỏ qua.")
+        return None
+    mode = data.get("default_mode") if isinstance(data, dict) else None
+    if mode not in (None, "local", "shared"):
+        say("warn", f"{path}: default_mode phải là \"local\" hoặc \"shared\" (đang là {mode!r}); bỏ qua.")
+        return None
+    return mode
+
+
+def resolve_mode(args, target):
+    if args.local:
+        return "local", "cờ --local"
+    if args.shared:
+        return "shared", "cờ --shared"
+    previous = previous_mode(target)
+    if previous:
+        return previous, "lần cài trước của repo này"
+    default = user_default_mode()
+    if default:
+        return default, user_config_path()
+    return "shared", "mặc định của kit"
 
 
 def skill_scopes(target):
@@ -737,6 +777,11 @@ def doctor(target):
     check(os.path.exists(script), "Có hook guard", f"Thiếu {script}: chạy ./install.sh")
     mode = installed_mode(target)
     settings_rel = LOCAL_SETTINGS if mode == "local" else SHARED_SETTINGS
+    if mode == "shared" and previous_mode(target) and user_default_mode() == "local":
+        remote = git(target, "remote", "get-url", "origin").stdout.strip()
+        say("warn", f"Repo này cài shared trong khi mặc định của bạn là local ({user_config_path()}): file kit "
+                    f"(intent/, docs/, .claude/, CLAUDE.md…) và CI workflow sẽ được commit và push lên "
+                    f"{remote or 'remote khi bạn thêm'}. Giữ riêng trên máy: ./install.sh --local")
     try:
         missing = sdlc_hooks_status(combined_settings(target), kit.fragment)
         check(not missing, f"{settings_rel} có đủ hook sdlc-kit",
@@ -868,12 +913,13 @@ def doctor(target):
 
 # ---------------------------------------------------------------- commands
 def cmd_install(args):
-    previous = installed_mode(os.path.realpath(args.target))
-    local = args.local or (not args.shared and previous == "local")
+    mode, source = resolve_mode(args, os.path.realpath(args.target))
+    local = mode == "local"
     kit = Kit(args.target, dry=args.dry_run, force=args.force, no_ci=args.no_ci, local=local)
     say("info", f"sdlc-kit {VERSION} → {kit.target}{' (dry-run)' if kit.dry else ''}")
-    say("info", "Chế độ: local (file kit chỉ nằm trên máy này, không vào git; đổi bằng --shared)" if local
-        else "Chế độ: shared (commit file kit để worktree, đồng nghiệp và CI dùng chung; giữ riêng bằng --local)")
+    say("info", (f"Chế độ: local, theo {source} (file kit chỉ nằm trên máy này, không vào git; đổi bằng --shared)"
+                 if local else
+                 f"Chế độ: shared, theo {source} (commit file kit để dùng chung; giữ riêng bằng --local)"))
     kit.preflight()
     files = kit.install_owned()
     kit.install_seed()
@@ -987,7 +1033,8 @@ def main(argv=None):
             sharing.add_argument("--local", action="store_true",
                                  help="file kit chỉ nằm trên máy: ghi .git/info/exclude, hook vào "
                                       ".claude/settings.local.json, luật vào CLAUDE.local.md, không cài CI; "
-                                      "lần cài sau giữ chế độ này")
+                                      "lần cài sau giữ chế độ này; mặc định cho mọi repo: "
+                                      "default_mode trong ~/.config/sdlc-kit/config.json")
             sharing.add_argument("--shared", action="store_true",
                                  help="chuyển về chế độ mặc định: file kit được commit để dùng chung")
     args = ap.parse_args(argv)
