@@ -1,0 +1,30 @@
+flowchart LR
+  subgraph People["Người"]
+    U["Developer"]
+    BA["BA / PO"]
+    QA["QA"]
+  end
+  subgraph Claude["Claude Code trong repo"]
+    direction TB
+    SK["sdlc-kit<br/>skills /sdlc-*<br/>hook sdlc_guard.py<br/>sdlc_trace.py"]
+    BK["BA-Kit<br/>/srs /gap /ac /doc-drift"]
+    AK["AgentKit<br/>/ak-plan /ak-cook /ak-test<br/>/ak-code-review /ak-ship<br/>ak-atoz"]
+  end
+  subgraph Repo["Artifact trong repo"]
+    I["intent/&lt;f&gt;/<br/>intent.md, spec.md<br/>spec.lock.json, plan-ref.md<br/>issue-ref.md"]
+    DOC["docs/&lt;f&gt;/<br/>jira/snapshot.md<br/>srs/ba/ (chỉ thêm)<br/>analysis/questions-for-ba.md"]
+    CFG[".sdlc/config.json<br/>.sdlc/jira-close.json"]
+  end
+  subgraph Ext["Bên ngoài"]
+    J["Jira / Confluence<br/>(Atlassian MCP)"]
+    GH["GitHub<br/>issue, PR, nhãn"]
+  end
+  U --> Claude
+  SK --> I
+  SK --> DOC
+  BK --> DOC
+  AK --> GH
+  SK <-->|"đọc, comment;<br/>transition hỏi người"| J
+  BA --> J
+  QA --> J
+  U -->|"lock, approve-plan,<br/>allow-close"| CFG

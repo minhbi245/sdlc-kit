@@ -1,0 +1,27 @@
+flowchart TD
+  START(["Việc mới"]) --> Q{"Loại việc?"}
+  Q -->|"Bug"| BUG["/sdlc-bug &lt;KEY&gt;"]
+  Q -->|"Nhỏ, không đổi hành vi"| S1
+  Q -->|"Tính năng thường"| M1
+  Q -->|"Chạm thanh toán, dữ liệu,<br/>bảo mật, API công khai, kiến trúc"| L1
+
+  subgraph S["Hạng S: không cổng"]
+    S1["/ak-cook &quot;mô tả&quot;"] --> S2["/ak-code-review"] --> S3["/ak-ship → PR"]
+  end
+
+  subgraph M["Hạng M"]
+    M1["intent → SRS → /sdlc-srs-review<br/>→ /sdlc-spec"] --> M2["/ak-plan --tdd<br/>(được phép trước khi chốt)"]
+    M2 --> M3[["Người: sdlc_trace.py lock<br/>(duyệt spec + plan một lần)"]]
+    M3 --> M4["/ak-cook &lt;plan&gt; --tdd<br/>hoặc /sdlc-atoz &lt;f&gt;"]
+  end
+
+  subgraph L["Hạng L: có risk"]
+    L1["intent → SRS → review → spec"] --> L2[["Người: lock"]]
+    L2 --> L3["/ak-plan --hard → red-team → validate"]
+    L3 --> L4[["Người: approve-plan"]]
+    L4 --> L5["/ak-cook hoặc /sdlc-atoz<br/>(đúng plan đã duyệt)"]
+  end
+
+  M4 --> R["/ak-test → /ak-code-review → /ak-ship"]
+  L5 --> R
+  R --> PR(["PR → đồng nghiệp approve → merge"])

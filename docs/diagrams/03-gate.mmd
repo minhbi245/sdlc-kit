@@ -1,0 +1,20 @@
+flowchart TD
+  C(["Gõ hoặc gọi /ak-plan, /ak-cook, /sdlc-atoz"]) --> F{"Gắn tính năng?<br/>intent/&lt;f&gt;, docs/&lt;f&gt;,<br/>plan trong plan-ref.md, slug"}
+  F -->|"Không"| FS{"Lệnh là /sdlc-atoz?"}
+  FS -->|"Không"| PASS1(["Cho chạy: hạng S"])
+  FS -->|"Có"| B0(["Chặn: phải gắn tính năng"])
+  F -->|"Có"| D{"Nguồn đổi sau khi chốt?<br/>(DRIFT)"}
+  D -->|"Có"| B1(["Chặn: /cr → unlock → chốt lại"])
+  D -->|"Không"| K{"Spec đã chốt?"}
+  K -->|"Chưa"| KP{"/ak-plan, hạng M,<br/>đã có spec.md?"}
+  KP -->|"Có"| PASS2(["Cho chạy"])
+  KP -->|"Không"| B2(["Chặn: người chạy lock"])
+  K -->|"Rồi"| T{"Hạng L và lệnh build?"}
+  T -->|"Không"| PASS3(["Cho chạy"])
+  T -->|"Có"| A{"Plan đã duyệt?<br/>(/sdlc-atoz: và chưa sửa sau đó)"}
+  A -->|"Có"| PASS4(["Cho chạy"])
+  A -->|"Không"| B3(["Chặn: người chạy approve-plan"])
+  classDef ok fill:#E3FCEF,stroke:#36B37E,color:#172B4D
+  classDef no fill:#FFEBE6,stroke:#FF5630,color:#172B4D
+  class PASS1,PASS2,PASS3,PASS4 ok
+  class B0,B1,B2,B3 no

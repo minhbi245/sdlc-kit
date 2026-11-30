@@ -1,0 +1,22 @@
+flowchart TD
+  T(["Tool Atlassian, profile company"]) --> R{"Đọc hoặc comment?"}
+  R -->|"Có"| OK(["Cho qua"])
+  R -->|"Không"| X{"executeDestructive?"}
+  X -->|"Có"| NO1(["Chặn"])
+  X -->|"Không"| TR{"Transition?"}
+  TR -->|"Có"| SP{"Kèm sprint/backlog<br/>hoặc thiếu transitionName?"}
+  SP -->|"Có"| NO2(["Chặn"])
+  SP -->|"Không"| CL{"Done / Cancel / Close?"}
+  CL -->|"Không"| ASK1(["Hỏi người:<br/>hộp xác nhận"])
+  CL -->|"Có"| EV{"Có allow-close<br/>đúng ticket, đúng loại?"}
+  EV -->|"Có"| ASK2(["Hỏi người,<br/>hiện link bằng chứng"])
+  EV -->|"Không"| NO3(["Chặn: người chạy allow-close"])
+  TR -->|"Không"| W{"Tạo / sửa / xóa / set...?"}
+  W -->|"Có"| NO4(["Chặn: việc của BA/PO"])
+  W -->|"Không, executeWrite lạ"| ASK3(["Hỏi người"])
+  classDef ok fill:#E3FCEF,stroke:#36B37E,color:#172B4D
+  classDef ask fill:#FFFAE6,stroke:#FFC400,color:#172B4D
+  classDef no fill:#FFEBE6,stroke:#FF5630,color:#172B4D
+  class OK ok
+  class ASK1,ASK2,ASK3 ask
+  class NO1,NO2,NO3,NO4 no

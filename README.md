@@ -19,6 +19,8 @@ Claude Design ──/sdlc-design-import──┤
   CI review (REVIEW.md) → người approve → BA-Kit /jira, /doc-drift → /sdlc-release → /sdlc-lesson
 ```
 
+Cách dùng hằng ngày, kèm diagram: [Best practices: sdlc-kit và sprint-tasks](docs/sdlc-kit-best-practices.md).
+
 ## Hai profile: cá nhân và công ty
 
 Một máy dùng được cho cả hai: profile đặt theo repo (`profile` trong `.sdlc/config.json`, hoặc `install.sh --profile`), và từng tính năng có thể ghi đè bằng `srs_owner: self|ba` trong `intent.md`.

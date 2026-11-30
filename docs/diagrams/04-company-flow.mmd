@@ -1,0 +1,28 @@
+flowchart TD
+  subgraph Pick["1. Chọn việc (thư mục zero-trust/plans)"]
+    P1["sprint-tasks: sprint / backlog /<br/>mine / keys → digest"] --> P2["Chọn ticket → mở GitHub issue<br/>ZT-NNN: summary (người duyệt)"]
+  end
+  subgraph Analyse["2. Phân tích (repo của nền tảng)"]
+    A1["/sdlc-intake ZT-NNN<br/>snapshot + issue-ref.md"] --> A2["/sdlc-srs-import<br/>bản chụp SRS đúng version"]
+    A2 --> A3["/sdlc-srs-review (readiness)<br/>SRS ↔ ticket ↔ thiết kế ↔ code"]
+    A3 --> A4{"Còn câu hỏi chặn?"}
+    A4 -->|"Có"| A5["Comment hỏi BA, mention @BA<br/>(người duyệt nội dung)"]
+    A5 --> A6["BA trả lời hoặc ra version mới"]
+    A6 --> A3
+  end
+  subgraph Build["3. Chốt và build"]
+    B1["/sdlc-spec"] --> B2[["Người: lock<br/>(hạng L: + approve-plan)"]]
+    B2 --> B3["/sdlc-atoz &lt;f&gt;: một lần Confirm<br/>nhãn in progress → in review → done"]
+    B3 --> B4["PR: Refs ZT-NNN, Refs #N<br/>→ review → merge → nhãn shipped"]
+  end
+  subgraph Release["4. QA và đóng"]
+    R1["Build QA + comment build"] --> R2["Transition Request-Test<br/>(hộp xác nhận)"]
+    R2 --> R3{"QA kết luận"}
+    R3 -->|"OK"| R4[["Người: allow-close --to done<br/>--evidence link QA"]]
+    R4 --> R5["Transition Done (hộp xác nhận)<br/>→ đóng issue"]
+    R3 -->|"Mở lại"| R6["Issue mở lại, nhãn in progress"]
+    R6 --> B3
+  end
+  P2 --> A1
+  A4 -->|"Không"| B1
+  B4 --> R1

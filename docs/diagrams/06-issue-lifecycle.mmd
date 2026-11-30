@@ -1,0 +1,20 @@
+stateDiagram-v2
+  direction LR
+  [*] --> NoLabel: sprint-tasks mở issue<br/>ZT-NNN summary
+  NoLabel --> InProgress: bắt đầu làm<br/>Jira To Work
+  InProgress --> InReview: review cô lập
+  InReview --> DoneLabel: PR mở, review sạch
+  DoneLabel --> Shipped: PR merge
+  Shipped --> Shipped: build QA<br/>Jira Request-Test
+  Shipped --> Closed: QA OK, allow-close<br/>Jira Done
+  Shipped --> InProgress: QA mở lại<br/>Jira Reopened
+  NoLabel --> NotPlanned: chốt hủy, allow-close<br/>Jira Cancelled
+  Closed --> [*]
+  NotPlanned --> [*]
+  NoLabel: chưa có nhãn
+  InProgress: in progress
+  InReview: in review
+  DoneLabel: done
+  Shipped: shipped
+  Closed: đóng
+  NotPlanned: đóng (not planned)
