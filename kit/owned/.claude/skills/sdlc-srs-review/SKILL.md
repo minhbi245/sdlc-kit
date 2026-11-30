@@ -48,7 +48,7 @@ Mục tiêu: **phần mình nhận đã đủ rõ để code và test chưa** �
 Đầu ra thêm:
 - **`docs/<feature>/analysis/questions-for-ba.md`**: mỗi câu hỏi trích đúng đoạn SRS (mã + version), nêu vì sao cần, đưa 2–3 phương án nếu có thể, đánh dấu câu nào chặn việc code.
 - **AC đề xuất** cho chỗ thiếu (có thể dùng `/ac`) ghi trong file câu hỏi, gắn nhãn "đề xuất, chờ BA duyệt".
-- Comment Jira gửi BA: soạn sẵn từ file câu hỏi; **chỉ đăng khi người dùng đồng ý**. Không sửa story/AC/trạng thái trên Jira hay trang Confluence (profile company: hook chặn).
+- Comment Jira gửi BA: soạn sẵn từ file câu hỏi; **chỉ đăng khi người dùng đồng ý**. Đăng bằng `contentFormat: "html"`, mở đầu bằng mention BA: `<p><span data-type="mention" data-user-id="<accountId>">@<Tên></span> ...</p>`. Lấy `accountId` theo thứ tự: `ba_contact.account_id` trong `.sdlc/config.json`; người chốt SRS ghi trong intent hoặc `docs/<feature>/jira/snapshot.md`; cuối cùng tra `lookupJiraAccountId` theo `ba_contact.name` (hoặc tên người dùng nêu) và **hỏi người dùng xác nhận đúng người** (tra theo tên có thể ra nhiều người). Không tự đặt `accountId`; chưa xác định được thì viết `@<Tên>` dạng chữ thường và báo người dùng. Bản nháp trình người dùng hiện tên và `accountId` sẽ được tag. Không sửa story/AC/trạng thái trên Jira hay trang Confluence (profile company: hook chặn).
 - Câu hỏi chặn chưa được BA trả lời → `BLOCKED`. BA trả lời trong comment → ghi câu trả lời (link comment) vào file câu hỏi, chạy lại. BA sửa trang → `/sdlc-srs-import` version mới, chạy lại.
 
 ## Mẫu file review

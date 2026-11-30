@@ -109,6 +109,10 @@
   },
   "profile": "personal",
   "default_tier": "M",
+  "ba_contact": {
+    "name": "",
+    "account_id": ""
+  },
   "mcp_guard": {
     "servers": [
       "atlassian"

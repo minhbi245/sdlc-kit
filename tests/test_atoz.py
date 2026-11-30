@@ -106,6 +106,14 @@ with tempfile.TemporaryDirectory() as tmp:
     code, err = skill("sdlc-kit:sdlc-atoz", M)
     ok(code == 0, "hạng M đã chốt: skill có namespace được phép", err)
 
+    ok(cfg.get("ba_contact") == {"name": "", "account_id": ""}, "config có ba_contact rỗng", cfg.get("ba_contact"))
+    issue_ref = f"intent/{M}/issue-ref.md"
+    code, err = guard("pre-edit", {"tool_name": "Write", "tool_input": {"file_path": path(issue_ref), "content": "ZT-1 o/r#5 u\n"}})
+    ok(code == 0, "Claude được ghi issue-ref.md sau khi chốt", err)
+    write(issue_ref, "ZT-1 secuwall-com/repo#5 https://github.com/secuwall-com/repo/issues/5\n")
+    code, out = trace("check", M)
+    ok(code == 0 and "DRIFT" not in out, "ghi issue-ref.md sau khi chốt không gây DRIFT", out)
+
     write(f"docs/{M}/srs/{M}-spec.md", "# SRS\nFR-01 Changed\n")
     code, err = prompt(f"/sdlc-atoz {M}")
     ok(code == 2 and "changed after the spec was locked" in err, "DRIFT: /sdlc-atoz bị chặn", err)

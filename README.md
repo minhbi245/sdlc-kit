@@ -35,6 +35,9 @@ Một máy dùng được cho cả hai: profile đặt theo repo (`profile` tron
 
 Luồng company: `/sdlc-intake SHOP-88` → `/sdlc-srs-import <slug>` → `/sdlc-design-import` → `/sdlc-srs-review` (readiness; hỏi BA nếu BLOCKED) → `/sdlc-spec` → chốt → build.
 
+- **Tag BA khi hỏi:** comment câu hỏi đăng dạng HTML, mở đầu bằng mention BA. `accountId` lấy từ `ba_contact` trong `.sdlc/config.json`, nếu trống thì lấy người chốt SRS trong comment của ticket, cuối cùng tra theo tên và hỏi người dùng xác nhận (tra tên có thể ra nhiều người). `.sdlc/config.json` là file của người, Claude không sửa: tự điền `"ba_contact": {"name": "...", "account_id": "..."}` nếu muốn cố định.
+- **GitHub issue theo ticket:** `/sdlc-intake` tìm issue `<KEY>: …` của repo, chưa có thì đề xuất tạo (người đồng ý mới tạo), ghi vào `intent/<f>/issue-ref.md` (ngoài nguồn spec lock băm, nên ghi sau khi chốt không gây DRIFT). `/sdlc-atoz` và phiên con gắn nhãn `in progress` → `in review` → `done` → `shipped`, PR ghi `Refs <KEY>`, `Refs #<số>`, không `Closes`; issue đóng khi ticket Done.
+
 ## Phân hạng: S, M, L
 
 | Hạng | Khi nào | Cổng |
