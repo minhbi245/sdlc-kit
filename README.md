@@ -59,7 +59,7 @@ Spec có `risk` luôn là L, kể cả khi ghi `tier: M`.
 | Specify | `/srs`, `/userstory`, `/ac`, sơ đồ | — | — |
 | Analyze | `/gap` | `/sdlc-srs-review` + subagent `sdlc-srs-analyst` | — |
 | Lock | `/cr` khi đổi yêu cầu | `/sdlc-spec`, `sdlc_trace.py lock/unlock/check`, cổng hook | — |
-| Build | — | hook: bảo vệ đường dẫn, chặn secret, lint | `/ak-plan`, `/ak-cook` |
+| Build | — | hook: bảo vệ đường dẫn, chặn secret, lint; `/sdlc-atoz` (giao trọn tính năng đã chốt) | `/ak-plan`, `/ak-cook`, luật chạy tự động của `ak-atoz` |
 | Test | `/test-cases`, `/playwright-gen`, `/doc-drift` | khóa test khi fix bug, `evals/` | `/ak-test` |
 | Deploy | `/jira` (ghi ngược) | `REVIEW.md` + CI review, chặn lệnh production, `/sdlc-release` | `/ak-code-review`, `/ak-ship` |
 | Maintain | — | `ops/bands.yaml`, `sdlc-diagnoser`, `/sdlc-lesson` | — |
@@ -135,6 +135,9 @@ Mỗi tính năng có **một slug** dùng chung: `intent/<feature>/`, `docs/<fe
 
 Không nhớ đang ở đâu: `/sdlc-flow <feature>`. Toàn cảnh: `.sdlc/bin/sdlc_trace.py status`.
 
+### Giao trọn bằng `/sdlc-atoz <feature>`
+Thay bước 9 bằng một lệnh khi muốn agent tự chạy tới PR: brief lấy từ spec đã chốt (Done means là các AC, không phỏng vấn lại), một lần Confirm cách chạy và bảng kiểm chứng, rồi thực thi theo luật chạy tự động của AgentKit `ak-atoz` đang cài (skill đọc bản cài mỗi lần chạy, không chép; `doctor.sh` cảnh báo khi thiếu). Hạng M cần spec đã chốt; hạng L cần thêm plan đã duyệt và chạy đúng plan đó. Kiểm chứng theo `verification` trong `.sdlc/config.json`: `tests` (mặc định `ak-test`, luôn chạy) và `app` = `auto` (dùng skill `verify-<app>` của repo khi có), `required` hoặc `off`; hạng L coi như `required`.
+
 ### Khi yêu cầu hoặc thiết kế thay đổi sau khi chốt
 `sdlc_trace.py check` (và cổng hook) báo **DRIFT** kèm danh sách file đổi. Quy trình: BA-Kit `/cr` (phân tích ảnh hưởng) → người chạy `sdlc_trace.py unlock <feature> --by "…" --reason "CR-12 …"` → cập nhật SRS/spec → `/sdlc-srs-review` → chốt lại. Mọi lần chốt/mở đều nằm trong `lock-log.md` và git.
 
@@ -160,7 +163,7 @@ Phiên cha (thư mục chính, nhánh feat/<f> đã commit spec-lock)
 
 | Hook | Làm gì |
 |---|---|
-| `UserPromptSubmit` → `prompt` | Bạn gõ `/ak-plan` hoặc `/ak-cook` trỏ tới một tính năng (`intent/<f>/…`, `docs/<f>/…`, hoặc plan trong `plan-ref.md`) mà spec chưa chốt hoặc đang drift → lệnh không chạy, hiện lý do. Việc nhỏ không gắn tính năng (`/ak-cook "sửa typo"`) vẫn chạy. Cố ý bỏ qua: thêm `--sdlc-skip-gate`. |
+| `UserPromptSubmit` → `prompt` | Bạn gõ `/ak-plan` hoặc `/ak-cook` trỏ tới một tính năng (`intent/<f>/…`, `docs/<f>/…`, hoặc plan trong `plan-ref.md`) mà spec chưa chốt hoặc đang drift → lệnh không chạy, hiện lý do. Việc nhỏ không gắn tính năng (`/ak-cook "sửa typo"`) vẫn chạy. Cố ý bỏ qua: thêm `--sdlc-skip-gate`. `/sdlc-atoz` luôn bị cổng (kể cả khi `gated_commands` không liệt kê), phải gắn tính năng, không bỏ qua được bằng `--sdlc-skip-gate`, và hạng L bị chặn khi plan sửa sau `approve-plan`. |
 | `PreToolUse: Skill` → `pre-skill` | Cùng cổng khi chính Claude gọi skill `ak-plan`/`ak-cook`; Claude không dùng được `--sdlc-skip-gate`. |
 | `PreToolUse: Edit/Write…` → `pre-edit` | Chặn sửa spec đã chốt, `spec.lock.json`, `lock-log.md`; `protected_paths`; file test đã commit trên nhánh `fix/*`; nội dung dạng secret. |
 | `PreToolUse: mcp__.*` → `pre-mcp` | Profile company: chặn tool Atlassian tạo/sửa/chuyển trạng thái/xóa (cho phép đọc và comment). |
@@ -179,7 +182,7 @@ Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`
 
 ## Cài những gì
 **Kit quản lý** (theo dõi sha256 trong `.sdlc/manifest.json`):
-`.claude/hooks/sdlc_guard.py` · `.sdlc/bin/sdlc_trace.py` · skills `sdlc-{flow,intake,intent,design-import,srs-review,spec,lesson,release}` · agents `sdlc-{srs-analyst,policy-reviewer,diagnoser}` · `intent/_template/{intent,spec}.md` · `evals/run.sh` · `.github/workflows/sdlc-{claude-review,evals}.yml`
+`.claude/hooks/sdlc_guard.py` · `.sdlc/bin/sdlc_trace.py` · skills `sdlc-{flow,intake,intent,design-import,srs-review,spec,lesson,release,atoz}` · agents `sdlc-{srs-analyst,policy-reviewer,diagnoser}` · `intent/_template/{intent,spec}.md` · `evals/run.sh` · `.github/workflows/sdlc-{claude-review,evals}.yml`
 
 **Của bạn** (chỉ tạo khi chưa có): `.sdlc/config.json` · `REVIEW.md` · `LESSONS.md` · `ops/bands.yaml` · `ops/runbooks/rollback.md` · `.claude/skills/policy-security/` · `evals/tasks/*` · `.github/workflows/sdlc-release.yml`
 
@@ -189,7 +192,7 @@ Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`
 `managed/managed-settings.example.json` là điểm xuất phát; chỉnh trước khi dùng. Không bật `allowManagedHooksOnly` trừ khi đã đưa hook sdlc-kit (và hook BA-Kit/AgentKit bạn cần) vào managed settings: khóa này tắt mọi hook trong `.claude/settings.json`.
 
 ## Kiểm thử
-`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) và `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
+`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor) và `tests/test_atoz.py` (cổng `/sdlc-atoz`, cấu hình `verification`). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
 
 ## Giới hạn
 - Hook là rào chắn, không phải ranh giới bảo mật tuyệt đối. Ranh giới thật: sandbox, managed settings, branch protection, environment approval.

@@ -97,6 +97,8 @@ HUMAN_ONLY_COMMANDS = [
     r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bln\b).*(spec\.lock\.json|lock-log\.md)",
 ]
 GATED_DEFAULT = ["ak-plan", "ak-cook"]
+ALWAYS_GATED = {"sdlc-atoz"}
+BUILDS_CODE = {"ak-cook"} | ALWAYS_GATED
 FEATURE_RE = r"[a-z0-9][a-z0-9._-]*"
 PLACEHOLDER = re.compile(r"(?i)(example|changeme|dummy|placeholder|your[_-]|xxx|<|\$\{|\{\{|process\.env|os\.environ|getenv|fake|test|sample)")
 
@@ -323,17 +325,28 @@ def resolve_feature(root, args, trace):
     return None
 
 
+def feature_from_slug(root, args, trace):
+    first = (args.split() or [""])[0]
+    return first if first in trace.features(root) else None
+
+
 def gate(root, cfg, name, args, who):
     name = (name or "").lstrip("/").split(":")[-1]
-    if name not in (cfg.get("gated_commands") or GATED_DEFAULT):
+    always = name in ALWAYS_GATED
+    if not always and name not in (cfg.get("gated_commands") or GATED_DEFAULT):
         return
-    if who == "human" and "--sdlc-skip-gate" in args:
+    if who == "human" and "--sdlc-skip-gate" in args and not always:
         return
     trace = load_trace(root)
     if trace is None:
+        if always:
+            block(f"/{name} needs sdlc-kit's .sdlc/bin/sdlc_trace.py in this repo. Run sdlc-kit's install.sh first.")
         return
-    feature = resolve_feature(root, args, trace)
+    feature = resolve_feature(root, args, trace) or (feature_from_slug(root, args, trace) if always else None)
     if feature is None:
+        if always:
+            block(f"/{name} runs one feature whose spec is locked: `/{name} <feature>` "
+                  f"(known features: {', '.join(trace.features(root)) or 'none'}).")
         if cfg.get("gate_require_feature"):
             block(f"/{name} must reference a feature spec, e.g. `/{name} intent/<feature>/spec.md` "
                   "(gate_require_feature is on in .sdlc/config.json).")
@@ -355,9 +368,16 @@ def gate(root, cfg, name, args, who):
         block(f"/{name} blocked: the spec for `{feature}` (tier {tier}) is not locked yet. Finish the SRS review "
               f"and /sdlc-spec, then a human runs `.sdlc/bin/sdlc_trace.py lock {feature} --by <name>`. "
               "Check with `/sdlc-flow " + feature + "`.")
-    if name == "ak-cook" and tier == "L" and not det["lock"].get("plan_approved"):
+    approval = det["lock"].get("plan_approved")
+    if name in BUILDS_CODE and tier == "L" and not approval:
         block(f"/{name} blocked: `{feature}` is tier L, so its plan needs its own approval. After reading the plan, "
               f"a human runs `.sdlc/bin/sdlc_trace.py approve-plan {feature} --by <name>`.")
+    if always and tier == "L" and approval.get("sha256"):
+        plan = os.path.join(root, approval["plan"])
+        if not os.path.exists(plan) or trace.sha(plan) != approval["sha256"]:
+            block(f"/{name} blocked: the approved plan `{approval['plan']}` changed after it was approved "
+                  f"({approval.get('at')}). A human reads it again and runs "
+                  f"`.sdlc/bin/sdlc_trace.py approve-plan {feature} --by <name>`.")
 
 
 def check_test_lock(root, rel, cfg):

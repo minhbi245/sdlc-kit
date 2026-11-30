@@ -222,6 +222,17 @@ def detect_agentkit(target):
     }
 
 
+ATOZ_FILES = ["SKILL.md", "references/autonomous-orchestration.md", "references/prerequisites-checklist.md"]
+
+
+def find_atoz(target):
+    for scope, skills_dir in skill_scopes(target):
+        base = os.path.join(skills_dir, "ak-atoz")
+        if all(os.path.exists(os.path.join(base, rel)) for rel in ATOZ_FILES):
+            return f"scope {scope}: {base}"
+    return None
+
+
 def agentkit_present(ak):
     return bool(ak["project_config"] or ak["skills"])
 
@@ -849,6 +860,10 @@ def doctor(target):
             say("info", "AgentKit chỉ có ở scope user: đồng nghiệp, CI và cloud thread không có /ak-*.")
     else:
         say("info", "Không thấy AgentKit ở scope project lẫn user; /sdlc-flow dùng plan mode gốc.")
+    atoz = find_atoz(target)
+    check(atoz, f"có ak-atoz cho /sdlc-atoz ({atoz})",
+          "Không thấy ak-atoz (SKILL.md và references/autonomous-orchestration.md, prerequisites-checklist.md) "
+          "ở .claude/skills lẫn ~/.claude/skills: /sdlc-atoz dừng ở Gạt 3. Cài AgentKit engineer kit.", "warn")
 
     trace = os.path.join(target, ".sdlc", "bin", "sdlc_trace.py")
     if os.path.exists(trace):

@@ -75,6 +75,10 @@
     "ak-cook"
   ],
   "gate_require_feature": false,
+  "verification": {
+    "tests": "ak-test",
+    "app": "auto"
+  },
   "srs_review_path": "docs/{feature}/srs/{feature}-srs-review.md",
   "trace_sources": [
     "intent/{feature}/intent.md",

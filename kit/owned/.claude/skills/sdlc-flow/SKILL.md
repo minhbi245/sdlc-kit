@@ -56,7 +56,7 @@ BA-Kit không viết lại SRS, user story hay AC chính thức ở profile comp
 | spec `needs-policy-review` | Chờ policy owner | Chờ policy owner |
 | Spec draft | `/ak-plan --tdd intent/<slug>/spec.md` (được phép trước khi chốt), ghi `plan-ref.md` → **người đọc spec + plan rồi chạy `sdlc_trace.py lock <slug> --by "<Tên>"`** (một lần duyệt cả hai) | **Người chạy `lock`** |
 | Đã chốt, chưa có plan | `/ak-plan --tdd …` (plan sau khi chốt: không cần duyệt riêng) | `/ak-plan --hard intent/<slug>/spec.md` → `/ak-plan red-team` → `/ak-plan validate` → **người chạy `sdlc_trace.py approve-plan <slug> --by "<Tên>"`** |
-| Sẵn sàng code | `claude --worktree <slug>` → `/ak-cook <plan.md> --tdd` | như M |
+| Sẵn sàng code | `claude --worktree <slug>` → `/ak-cook <plan.md> --tdd`; hoặc giao trọn: `/sdlc-atoz <slug>` (một lần Confirm, tự chạy tới PR, mỗi AC có bằng chứng) | như M; `/sdlc-atoz` chạy đúng plan đã duyệt |
 | Code xong | `/ak-test`, `/ak-code-review --pending`, BA-Kit `/doc-drift <slug>` | như M |
 | Review sạch | `/ak-ship` → PR → CI review + **đồng nghiệp approve** | như M |
 | Đã merge | Personal: BA-Kit `/jira` nếu dùng. Company: comment cập nhật trên ticket (người duyệt); trạng thái do BA/PO | như M |
@@ -67,7 +67,7 @@ BA-Kit không viết lại SRS, user story hay AC chính thức ở profile comp
 Sau `/ak-plan`, ghi đường dẫn plan vào `intent/<slug>/plan-ref.md` (một dòng; agent được ghi).
 
 ## Cổng tự động (hook)
-- `/ak-plan`: hạng M cần có spec; hạng L cần spec đã chốt. `/ak-cook`: cần spec đã chốt; hạng L cần thêm plan đã duyệt. Mọi lệnh bị chặn khi DRIFT.
+- `/ak-plan`: hạng M cần có spec; hạng L cần spec đã chốt. `/ak-cook`: cần spec đã chốt; hạng L cần thêm plan đã duyệt. `/sdlc-atoz`: như `/ak-cook`, luôn phải gắn tính năng, và hạng L bị chặn khi plan sửa sau khi duyệt. Mọi lệnh bị chặn khi DRIFT.
 - Spec có `risk` luôn là hạng L. Việc không gắn tính năng (hạng S) không bị cổng.
 - Người có thể bỏ qua cổng có chủ đích bằng `--sdlc-skip-gate` (Claude không dùng được).
 
