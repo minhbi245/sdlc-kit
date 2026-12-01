@@ -73,9 +73,9 @@ Dùng khi spec đã chốt và muốn agent tự chạy tới PR với một l�
 
 | Mức | Thao tác | Ai quyết |
 |---|---|---|
-| Cho qua | Đọc Jira/Confluence, comment | Nội dung comment vẫn do người duyệt trong skill |
-| Hỏi người | Transition thường (`To Work`, `To Pend`, `Request-Test`), `executeWrite` lạ | Hộp xác nhận của Claude Code |
-| Chặn | Sửa/tạo/xóa ticket, AC, sprint, backlog, trang Confluence, `executeDestructive`, transition thiếu `transitionName` | BA/PO làm trên Jira |
+| Cho qua | Đọc Jira/Confluence, comment, tạo ticket Bug/Task/Sub-task (không kèm sprint) | Nội dung comment vẫn do người duyệt trong skill; loại ticket chỉnh ở `mcp_guard.create_issue_types` |
+| Hỏi người | Transition thường (`To Work`, `To Pend`, `Request-Test`), link ticket (`createJiraIssueLink`), `executeWrite` lạ | Hộp xác nhận của Claude Code |
+| Chặn | Sửa/xóa ticket, tạo Story/Epic hoặc ticket thiếu `issueType`, AC, sprint, backlog, trang Confluence, `executeDestructive`, transition thiếu `transitionName` | BA/PO làm trên Jira |
 | Chặn tới khi có bằng chứng | Done, Cancel | Người chạy `allow-close`, rồi hộp xác nhận |
 
 - **Done chỉ sau khi QA xác nhận OK; Cancel chỉ khi đã chốt hủy.** Ghi bằng chứng rồi mới để Claude đề xuất transition:

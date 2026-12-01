@@ -52,5 +52,5 @@ Báo người dùng làn đã chọn và lý do trong 2 dòng trước khi làm 
 5. Sau khi ổn: merge ngược về `main`; `/sdlc-lesson <KEY>` để thêm eval cố định; nếu nguyên nhân gốc cần sửa lớn, tạo intent hạng L.
 
 ## Chất lượng
-- Một bug một nhánh một PR. Không sửa bug khác "tiện tay".
+- Một bug một nhánh một PR. Không sửa bug khác "tiện tay". Điều tra ra lỗi khác hoặc việc con: profile company mở ticket Bug hoặc Sub-task riêng (`parent` hoặc issue link tới `<KEY>`, không `assignToSprint`), báo người dùng key mới, rồi để ticket đó đi làn riêng.
 - Nếu không tái hiện được: dừng, báo những gì đã thử, đề nghị thông tin còn thiếu (log, dữ liệu, môi trường) thay vì sửa đoán.
