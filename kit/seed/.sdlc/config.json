@@ -119,6 +119,8 @@
     ],
     "allow": "(?i)comment",
     "block": "(?i)^(create|edit|update|transition|delete|move|archive|assign|add|link|set|post|put|remove|upload)",
-    "closing_transitions": "(?i)\\b(done|cancel\\w*|close\\w*|resolve\\w*|reject\\w*)\\b"
+    "closing_transitions": "(?i)\\b(done|cancel\\w*|close\\w*|resolve\\w*|reject\\w*)\\b",
+    "create_issue_types": "(?i)^(bug|task|sub-?task|sub-?bug)$",
+    "ask": "(?i)^create(jira)?issue_?link$"
   }
 }

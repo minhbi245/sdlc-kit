@@ -90,7 +90,27 @@ with tempfile.TemporaryDirectory() as tmp:
        "Done chưa có allow-close: chặn")
 
     ok(blocked(mcp("editJiraIssue", issueIdOrKey="ZT-7")), "sửa ticket: chặn")
-    ok(blocked(mcp("createJiraIssue")), "tạo ticket: chặn")
+    ok(blocked(mcp("createJiraIssue", projectKey="ZT", summary="x"), "issueType"), "tạo ticket thiếu issueType: chặn")
+    for kind in ("Bug", "Task", "Sub-task", "Subtask", "Sub-bug"):
+        ok(allowed(mcp("createJiraIssue", projectKey="ZT", summary="x", issueType=kind, parent="ZT-7")),
+           f"tạo ticket {kind}: cho qua")
+    ok(allowed(mcp("createJiraIssue", projectKey="ZT", summary="x", issueTypeName="bug")),
+       "tạo ticket dùng issueTypeName, chữ thường: cho qua")
+    for kind in ("Story", "Epic", "Bugfix Story"):
+        ok(blocked(mcp("createJiraIssue", projectKey="ZT", summary="x", issueType=kind), "BA/PO"),
+           f"tạo ticket {kind}: chặn")
+    ok(blocked(mcp("createJiraIssue", projectKey="ZT", summary="x", issueType="Bug", assignToSprint="active"), "sprint"),
+       "tạo Bug kèm assignToSprint: chặn")
+    ok(allowed(mcp("executeWrite", name="createJiraIssue", inputs={"issueType": "Sub-task", "parent": "ZT-7"})),
+       "executeWrite tạo Sub-task: cho qua")
+    ok(blocked(mcp("executeWrite", name="createJiraIssue", inputs={"issueType": "Story"}), "BA/PO"),
+       "executeWrite tạo Story: chặn")
+    res = mcp("executeWrite", name="createJiraIssueLink",
+              inputs={"linkType": "Relates", "inwardIssue": "ZT-9", "outwardIssue": "ZT-7"})
+    ok(asked(res, "createJiraIssueLink", "ZT-9"), "executeWrite link ticket: hỏi người", res)
+    ok(blocked(mcp("executeWrite", name="createJiraIssueRemoteIssueLink", inputs={})), "web link ra ngoài: chặn")
+    ok(blocked(mcp("addGraphContext")), "addGraphContext: chặn")
+    ok(blocked(mcp("createConfluenceContent")), "tạo trang Confluence: chặn")
     ok(blocked(mcp("updateConfluenceContent")), "sửa trang Confluence: chặn")
     ok(blocked(mcp("executeDestructive", name="deleteComment", inputs={})), "executeDestructive: chặn")
     ok(blocked(mcp("executeWrite", name="editJiraIssue", inputs={"issueIdOrKey": "ZT-7"})),
@@ -135,6 +155,9 @@ with tempfile.TemporaryDirectory() as tmp:
        "config cũ (transition nằm trong block): transition thường vẫn hỏi người")
     ok(blocked(mcp("transitionJiraIssue", issueIdOrKey="ZT-9", transitionName="Done")), "config cũ: Done vẫn chặn")
     ok(blocked(mcp("executeWrite", name="editJiraIssue", inputs={})), "config cũ: executeWrite sửa ticket bị chặn")
+    ok(allowed(mcp("createJiraIssue", issueType="Bug")), "config cũ: tạo Bug cho qua")
+    ok(blocked(mcp("createJiraIssue", issueType="Story")), "config cũ: tạo Story vẫn chặn")
+    ok(asked(mcp("executeWrite", name="createJiraIssueLink", inputs={})), "config cũ: link ticket hỏi người")
 
     cfg["profile"] = "personal"
     json.dump(cfg, open(cfg_path, "w", encoding="utf-8"))

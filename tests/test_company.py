@@ -57,7 +57,7 @@ for tool, want, label in [
     ("mcp__atlassian__createConfluenceFooterComment", 0, "comment Confluence"),
     ("mcp__atlassian__editJiraIssue", 2, "sửa ticket"),
     ("mcp__atlassian__transitionJiraIssue", 2, "chuyển trạng thái"),
-    ("mcp__atlassian__createJiraIssue", 2, "tạo ticket"),
+    ("mcp__atlassian__createJiraIssue", 2, "tạo ticket không nêu loại"),
     ("mcp__atlassian__updateConfluencePage", 2, "sửa trang SRS"),
     ("mcp__atlassian__addWorklogToJiraIssue", 2, "ghi worklog"),
     ("mcp__github__create_pull_request", 0, "server khác không bị ảnh hưởng"),

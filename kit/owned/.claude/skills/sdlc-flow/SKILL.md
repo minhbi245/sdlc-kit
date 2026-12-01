@@ -47,7 +47,7 @@ Không chắc S hay M: chọn M. Không chắc M hay L: chọn L.
 | Chưa readiness review | `/sdlc-srs-review <slug>` (chế độ readiness; dùng BA-Kit `/gap`, `/user-flow`, `/erd`, `/api-map`, `/test-cases` để phân tích, `/srs` chỉ để chuẩn hóa) | — |
 | BLOCKED vì câu hỏi | Đăng comment từ `analysis/questions-for-ba.md` (người dùng duyệt nội dung) → chờ BA | **BA** trả lời hoặc ra version mới |
 | BA ra version SRS mới | `/sdlc-srs-import <slug>` → readiness review lại | — |
-BA-Kit không viết lại SRS, user story hay AC chính thức ở profile company; `/jira` chỉ dùng để kiểm tra drift; hook cho đọc và comment; chuyển trạng thái ticket hiện hộp xác nhận cho người; Done/Cancel bị chặn cho tới khi người chạy `sdlc_trace.py allow-close <KEY> --to done|cancel --evidence <link> --by "<Tên>"` (Done: QA đã xác nhận OK; Cancel: đã chốt hủy); sửa story/AC/sprint, tạo/xóa ticket, sửa trang Confluence bị chặn.
+BA-Kit không viết lại SRS, user story hay AC chính thức ở profile company; `/jira` chỉ dùng để kiểm tra drift; hook cho đọc và comment; chuyển trạng thái ticket hiện hộp xác nhận cho người; Done/Cancel bị chặn cho tới khi người chạy `sdlc_trace.py allow-close <KEY> --to done|cancel --evidence <link> --by "<Tên>"` (Done: QA đã xác nhận OK; Cancel: đã chốt hủy); tạo ticket Bug/Task/Sub-task (bug con, việc con, việc phát sinh khi điều tra) được cho qua, nhưng không kèm `assignToSprint`; link ticket (`createJiraIssueLink`) hiện hộp xác nhận; sửa story/AC/sprint, tạo Story/Epic, xóa ticket, sửa trang Confluence bị chặn.
 
 ## Điều hướng: chốt spec và build (giống nhau ở hai profile, khác theo hạng)
 | Trạng thái | Hạng M | Hạng L |

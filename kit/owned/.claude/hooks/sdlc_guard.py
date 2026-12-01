@@ -7,7 +7,7 @@ Registered in .claude/settings.json by the sdlc-kit installer:
   python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" post-edit  (PostToolUse: Edit|Write|MultiEdit)
   python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" prompt     (UserPromptSubmit: gate /ak-plan, /ak-cook)
   python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-skill  (PreToolUse: Skill — same gate when Claude calls it)
-  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-mcp    (PreToolUse: mcp__.* — company profile: read and comment pass, transitions ask the user, Done/Cancel need allow-close, other writes blocked)
+  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-mcp    (PreToolUse: mcp__.* — company profile: read, comment and Bug/Task/Sub-task creation pass, transitions and issue links ask the user, Done/Cancel need allow-close, other writes blocked)
 
 Exit 2 blocks the tool call (PreToolUse) or sends feedback to Claude (PostToolUse).
 Config: .sdlc/config.json (protected path; only humans edit it).
@@ -72,10 +72,13 @@ DEFAULTS = {
         "allow": "(?i)comment",
         "block": "(?i)^(create|edit|update|transition|delete|move|archive|assign|add|link|set|post|put|remove|upload)",
         "closing_transitions": "(?i)\\b(done|cancel\\w*|close\\w*|resolve\\w*|reject\\w*)\\b",
+        "create_issue_types": "(?i)^(bug|task|sub-?task|sub-?bug)$",
+        "ask": "(?i)^create(jira)?issue_?link$",
     },
 }
 CLOSE_FILE = ".sdlc/jira-close.json"
 TRANSITION_ACTION = re.compile(r"(?i)^transition")
+CREATE_ISSUE_ACTION = re.compile(r"(?i)^create(jira)?issue$")
 
 SECRET_PATTERNS = [
     ("AWS access key", r"AKIA[0-9A-Z]{16}"),
@@ -322,6 +325,25 @@ def check_transition(root, guard, ti):
         f"at {record.get('at')}: {record.get('evidence')}")
 
 
+def issue_type_name(ti):
+    raw = ti.get("issueType") or ti.get("issueTypeName") or (ti.get("fields") or {}).get("issuetype")
+    name = raw.get("name") if isinstance(raw, dict) else raw
+    return str(name or "").strip()
+
+
+def check_create_issue(guard, ti):
+    kind = issue_type_name(ti)
+    if not kind:
+        block("Company profile: pass `issueType` when creating a Jira issue, so the guard can tell "
+              "whether it is a type Claude may create.")
+    if not re.search(guard.get("create_issue_types") or "(?!)", kind):
+        block(f"Company profile: `{kind}` tickets belong to the BA/PO. Claude may create only types matching "
+              f"`mcp_guard.create_issue_types` ({guard.get('create_issue_types')}); draft the {kind} as a comment.")
+    if ti.get("assignToSprint") or ti.get("sprintId") is not None:
+        block("Company profile: putting a new ticket into a sprint is sprint planning, which belongs to the PO. "
+              "Create it without `assignToSprint` and ask the user to plan it in Jira.")
+
+
 def check_mcp(root, tool, ti, cfg):
     if not tool.startswith("mcp__") or cfg.get("profile") != "company":
         return
@@ -346,10 +368,15 @@ def check_mcp(root, tool, ti, cfg):
     if TRANSITION_ACTION.search(action):
         check_transition(root, guard, inputs)
         return
+    if CREATE_ISSUE_ACTION.search(action):
+        check_create_issue(guard, inputs)
+        return
+    if guard.get("ask") and re.search(guard["ask"], action):
+        ask(f"Jira write `{action}` with inputs {json.dumps(inputs, ensure_ascii=False)[:300]}.")
     if guard.get("block") and re.search(guard["block"], action):
-        block(f"Company profile: `{action}` would change Jira/Confluence. Here they are read-only for Claude, "
-              "except comments (which the user approves before posting) and status transitions (which the user "
-              "confirms). Stories, AC, sprint and pages belong to the BA/PO; draft the change as a comment.")
+        block(f"Company profile: `{action}` would change Jira/Confluence. Claude may read, comment (the user "
+              "approves the text), create Bug/Task/Sub-task tickets, link issues and move status (the user "
+              "confirms). Stories, AC, edits, sprint and pages belong to the BA/PO; draft the change as a comment.")
     if tool.endswith("__executeWrite"):
         ask(f"Jira/Confluence write `{action}` with inputs {json.dumps(inputs, ensure_ascii=False)[:300]}. "
             "Approve only if it changes nothing the BA/PO owns.")
