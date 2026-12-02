@@ -5,14 +5,16 @@ description: Phân loại và bắt đầu sửa một bug - đọc ticket Jira,
 
 # /sdlc-bug — phân làn và sửa bug
 
+Thư mục tài liệu BA của repo này: `{docs}/` (`docs_dir` trong `.ba-kit/config`, mặc định `docs`; installer điền lúc cài, đổi `docs_dir` thì chạy lại `install.sh`).
+
 Gate chung của mọi làn: **test tái hiện lỗi đang fail được commit trước, rồi mới sửa code.** Hook khóa file test đã commit trên nhánh `fix/*` và `hotfix/*`.
 
 ## 1. Đọc bug
 - Từ Jira (Atlassian MCP): bước tái hiện, kết quả mong đợi, kết quả thực tế, môi trường, version, ảnh/log, ticket tính năng liên quan.
-- Ghi tóm tắt vào `docs/_bugs/<KEY>.md` (bước tái hiện, mong đợi, thực tế, link). Không chép token, dữ liệu cá nhân trong log.
+- Ghi tóm tắt vào `{docs}/_bugs/<KEY>.md` (bước tái hiện, mong đợi, thực tế, link). Không chép token, dữ liệu cá nhân trong log.
 
 ## 2. Tìm hành vi đúng
-Tìm điều khoản mô tả hành vi đúng, theo thứ tự: spec đã chốt `intent/<feature>/spec.md` → SRS (`docs/<feature>/srs/ba/` nếu SRS của BA, hoặc `docs/<feature>/srs/`) → AC trong user story → ticket tính năng. Ghi rõ: file + mã FR/AC + trích ngắn.
+Tìm điều khoản mô tả hành vi đúng, theo thứ tự: spec đã chốt `intent/<feature>/spec.md` → SRS (`{docs}/<feature>/srs/ba/` nếu SRS của BA, hoặc `{docs}/<feature>/srs/`) → AC trong user story → ticket tính năng. Ghi rõ: file + mã FR/AC + trích ngắn.
 
 ## 3. Chọn làn (theo thứ tự)
 | Câu hỏi | Có → làn |
@@ -33,7 +35,7 @@ Báo người dùng làn đã chọn và lý do trong 2 dòng trước khi làm 
 4. `/ak-code-review --pending` (hoặc tự review theo REVIEW.md) → `/ak-ship`. Mô tả PR: `<KEY>`, điều khoản SRS/spec ("SRS v1.3 FR-05"), nguyên nhân gốc 1–2 dòng, cách kiểm chứng. Dặn `/ak-ship`: repo có issue `<KEY>: …` thì dùng đúng issue đó, không tạo issue mới; PR ghi `Refs <KEY>` (và `Refs #<số>` nếu có issue); profile company không ghi `Closes`, vì issue chỉ đóng khi QA xác nhận và ticket Done.
 
 **Làm rõ trước**
-- Profile company / SRS của BA: soạn comment cho BA (và QA nếu cần): mô tả ngắn, trích đúng đoạn SRS mơ hồ hoặc hai đoạn mâu thuẫn, 1–3 câu hỏi có đáp án lựa chọn. **Cho người dùng xem trước, chỉ đăng khi họ đồng ý.** Ghi lại vào `docs/_bugs/<KEY>.md`.
+- Profile company / SRS của BA: soạn comment cho BA (và QA nếu cần): mô tả ngắn, trích đúng đoạn SRS mơ hồ hoặc hai đoạn mâu thuẫn, 1–3 câu hỏi có đáp án lựa chọn. **Cho người dùng xem trước, chỉ đăng khi họ đồng ý.** Ghi lại vào `{docs}/_bugs/<KEY>.md`.
   - BA trả lời rõ → quay lại bước 3 (thường thành hạng S).
   - BA ra version SRS mới → `/sdlc-srs-import` → spec tính năng báo DRIFT → `/cr` → unlock → cập nhật → chốt lại.
 - Profile personal: trình bày 2–3 lựa chọn hành vi kèm hệ quả; người dùng quyết; ghi quyết định 1 dòng vào spec (nếu spec đã chốt thì đi qua unlock) → hạng S.

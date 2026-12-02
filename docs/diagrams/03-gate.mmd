@@ -1,5 +1,5 @@
 flowchart TD
-  C(["Gõ hoặc gọi /ak-plan, /ak-cook, /sdlc-atoz"]) --> F{"Gắn tính năng?<br/>intent/&lt;f&gt;, docs/&lt;f&gt;,<br/>plan trong plan-ref.md, slug"}
+  C(["Gõ hoặc gọi /ak-plan, /ak-cook, /sdlc-atoz"]) --> F{"Gắn tính năng?<br/>intent/&lt;f&gt;, {docs}/&lt;f&gt;,<br/>plan trong plan-ref.md, slug"}
   F -->|"Không"| FS{"Lệnh là /sdlc-atoz?"}
   FS -->|"Không"| PASS1(["Cho chạy: hạng S"])
   FS -->|"Có"| B0(["Chặn: phải gắn tính năng"])

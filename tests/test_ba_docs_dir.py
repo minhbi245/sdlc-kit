@@ -109,6 +109,10 @@ with tempfile.TemporaryDirectory() as tmp:
     r = kit("doctor.sh", plain)
     ok("Tài liệu BA: docs/ (mặc định)" in r.stdout and "self-test: bản chụp SRS" in r.stdout,
        "doctor: thư mục BA mặc định, self-test pass", r.stdout[-2000:])
+    skill = read(plain, ".claude/skills/sdlc-intake/SKILL.md") or ""
+    ok("`docs/<feature>/`" in skill and "{docs}" not in skill, "skill cài sẵn đường dẫn docs/", skill[:400])
+    ok("Skill và template sdlc-kit đã cài theo thư mục tài liệu BA hiện tại" in r.stdout,
+       "doctor: skill cài đúng thư mục BA", r.stdout[-2000:])
 
     print("-- --dry-run --ba-docs: không ghi gì")
     dry = new_repo("dry")
@@ -134,6 +138,20 @@ with tempfile.TemporaryDirectory() as tmp:
     ok(not any(p.startswith(("requirements/", ".ba-kit/")) for p in seen),
        "git status không thấy requirements/ và .ba-kit/", seen)
     ok("`requirements/`" in (read(req, "CLAUDE.local.md") or ""), "CLAUDE.local.md nêu requirements/ là file của kit")
+    ok("{docs}" not in (read(req, "CLAUDE.local.md") or ""), "CLAUDE.local.md không còn {docs}")
+    rendered = {rel: read(req, rel) or "" for rel in (
+        ".claude/skills/sdlc-intake/SKILL.md", ".claude/skills/sdlc-srs-review/SKILL.md",
+        "intent/_template/intent.md", "intent/_template/spec.md")}
+    ok(all("{docs}" not in text and "requirements/" in text for text in rendered.values()),
+       "skill và template cài sẵn requirements/, không còn {docs}",
+       [rel for rel, text in rendered.items() if "{docs}" in text or "requirements/" not in text])
+    ok("`requirements/<feature>/`" in rendered[".claude/skills/sdlc-intake/SKILL.md"],
+       "sdlc-intake ghi requirements/<feature>/")
+    ok("{docs}" in (read(req, ".claude/hooks/sdlc_guard.py") or "") and
+       "{docs}" in (read(req, ".sdlc/config.json") or ""),
+       "hook và config.json giữ {docs} để đọc lúc chạy")
+    manifest = json.loads(read(req, ".sdlc/manifest.json") or "{}")
+    ok(manifest.get("ba_docs") == "requirements", "manifest ghi ba_docs=requirements", manifest.get("ba_docs"))
     r = install(req, "--ba-docs", "requirements")
     ok(r.returncode == 0 and "đã đúng" in r.stdout and read(req, ".ba-kit/config") == "docs_dir=requirements\n",
        "chạy lại --ba-docs requirements: không đổi gì", r.stdout[-1500:])
@@ -183,6 +201,25 @@ with tempfile.TemporaryDirectory() as tmp:
     ok("self-test: bản chụp SRS" in r.stdout and "self-test LỖI" not in r.stdout,
        "doctor self-test bản chụp ở requirements/", r.stdout[-2000:])
     ok("còn ghi cứng docs/" not in r.stdout, "doctor không cảnh báo nguồn chốt", r.stdout[-2000:])
+    ok("Skill và template sdlc-kit đã cài theo thư mục tài liệu BA hiện tại" in r.stdout,
+       "doctor: skill cài đúng requirements/", r.stdout[-2000:])
+
+    print("-- đổi docs_dir sau khi cài: doctor nhắc cài lại, cài lại điền thư mục mới")
+    moved = new_repo("moved")
+    install(moved)
+    write(moved, ".ba-kit/config", "docs_dir=product/req\n")
+    r = kit("doctor.sh", moved)
+    ok("được cài cho docs/ nhưng docs_dir giờ là product/req" in r.stdout, "doctor cảnh báo skill cài cho docs/",
+       r.stdout[-2000:])
+    r = install(moved)
+    skill = read(moved, ".claude/skills/sdlc-intake/SKILL.md") or ""
+    ok(r.returncode == 0 and "`product/req/<feature>/`" in skill and "`docs/<feature>/`" not in skill,
+       "cài lại điền product/req/ vào skill", r.stdout[-1500:])
+    ok("bỏ qua .claude/skills/sdlc-intake/SKILL.md" not in r.stdout, "cài lại không coi skill là file sửa tay",
+       r.stdout[-1500:])
+    r = kit("doctor.sh", moved)
+    ok("Skill và template sdlc-kit đã cài theo thư mục tài liệu BA hiện tại" in r.stdout,
+       "doctor hết cảnh báo sau khi cài lại", r.stdout[-2000:])
 
     print("-- docs_dir sai: chặn ghi, báo lỗi, không lặng lẽ dùng docs")
     bad = new_repo("bad")

@@ -5,15 +5,17 @@ description: Phân tích SRS trước khi chốt spec. SRS tự viết (profile 
 
 # /sdlc-srs-review — phân tích SRS trước khi chốt spec
 
+Thư mục tài liệu BA của repo này: `{docs}/` (`docs_dir` trong `.ba-kit/config`, mặc định `docs`; installer điền lúc cài, đổi `docs_dir` thì chạy lại `install.sh`).
+
 ## Chọn chế độ
 Chạy `.sdlc/bin/sdlc_trace.py status` và xem cột `srs` của tính năng (hoặc `srs_owner` trong intent, mặc định theo `profile` trong `.sdlc/config.json`):
 - `self` → **chế độ review**: SRS do Claude + BA-Kit viết; mình được sửa SRS.
 - `ba` → **chế độ readiness**: SRS là của BA; mình **không sửa SRS**, chỉ đánh giá phần mình nhận đã đủ để code chưa, và hỏi BA.
 
 ## Đầu vào
-- SRS: chế độ review → `docs/<feature>/srs/<feature>-spec.md`; chế độ readiness → bản chụp mới nhất trong `docs/<feature>/srs/ba/` (chưa có → `/sdlc-srs-import`).
-- `intent/<feature>/intent.md`, `docs/<feature>/jira/snapshot.md`, `docs/<feature>/design/design-inventory.md`.
-- Các file BA-Kit đã sinh trong `docs/<feature>/` (user flow, user story + AC, ERD, api-map, test case), `docs/_shared/traceability.md`.
+- SRS: chế độ review → `{docs}/<feature>/srs/<feature>-spec.md`; chế độ readiness → bản chụp mới nhất trong `{docs}/<feature>/srs/ba/` (chưa có → `/sdlc-srs-import`).
+- `intent/<feature>/intent.md`, `{docs}/<feature>/jira/snapshot.md`, `{docs}/<feature>/design/design-inventory.md`.
+- Các file BA-Kit đã sinh trong `{docs}/<feature>/` (user flow, user story + AC, ERD, api-map, test case), `{docs}/_shared/traceability.md`.
 - `.claude/skills/policy-*/SKILL.md`. Chế độ readiness: thêm **code hiện có** liên quan (chỉ đọc) — thứ BA không nhìn thấy.
 
 ## Các bước chung
@@ -21,7 +23,7 @@ Chạy `.sdlc/bin/sdlc_trace.py status` và xem cột `srs` của tính năng (h
 2. **Subagent `sdlc-srs-analyst`** với danh sách file, để có lượt đánh giá độc lập.
 3. **Kiểm tra** theo bảng của chế độ (dưới).
 4. **Phân mức**: BLOCKER (không thể chốt spec), MAJOR (nên giải quyết trước khi chốt), MINOR.
-5. **Ghi `docs/<feature>/srs/<feature>-srs-review.md`** với dòng `Verdict:` chính xác (`sdlc_trace.py lock` đọc dòng này): BLOCKER > 0 → `BLOCKED`; chỉ MAJOR/MINOR → `PASS-WITH-NOTES`; không có gì đáng kể → `PASS`.
+5. **Ghi `{docs}/<feature>/srs/<feature>-srs-review.md`** với dòng `Verdict:` chính xác (`sdlc_trace.py lock` đọc dòng này): BLOCKER > 0 → `BLOCKED`; chỉ MAJOR/MINOR → `PASS-WITH-NOTES`; không có gì đáng kể → `PASS`.
 
 ## Chế độ review (SRS tự viết)
 | Nhóm | Câu hỏi |
@@ -46,9 +48,9 @@ Mục tiêu: **phần mình nhận đã đủ rõ để code và test chưa** �
 | Mâu thuẫn | SRS ↔ ticket, SRS ↔ thiết kế, SRS ↔ **code hiện có** (hành vi hiện tại, ràng buộc DB, API đang dùng) |
 | Ảnh hưởng kỹ thuật | Migration dữ liệu cũ, tương thích ngược, hiệu năng, phụ thuộc team khác |
 Đầu ra thêm:
-- **`docs/<feature>/analysis/questions-for-ba.md`**: mỗi câu hỏi trích đúng đoạn SRS (mã + version), nêu vì sao cần, đưa 2–3 phương án nếu có thể, đánh dấu câu nào chặn việc code.
+- **`{docs}/<feature>/analysis/questions-for-ba.md`**: mỗi câu hỏi trích đúng đoạn SRS (mã + version), nêu vì sao cần, đưa 2–3 phương án nếu có thể, đánh dấu câu nào chặn việc code.
 - **AC đề xuất** cho chỗ thiếu (có thể dùng `/ac`) ghi trong file câu hỏi, gắn nhãn "đề xuất, chờ BA duyệt".
-- Comment Jira gửi BA: soạn sẵn từ file câu hỏi; **chỉ đăng khi người dùng đồng ý**. Đăng bằng `contentFormat: "html"`, mở đầu bằng mention BA: `<p><span data-type="mention" data-user-id="<accountId>">@<Tên></span> ...</p>`. Lấy `accountId` theo thứ tự: `ba_contact.account_id` trong `.sdlc/config.json`; người chốt SRS ghi trong intent hoặc `docs/<feature>/jira/snapshot.md`; cuối cùng tra `lookupJiraAccountId` theo `ba_contact.name` (hoặc tên người dùng nêu) và **hỏi người dùng xác nhận đúng người** (tra theo tên có thể ra nhiều người). Không tự đặt `accountId`; chưa xác định được thì viết `@<Tên>` dạng chữ thường và báo người dùng. Bản nháp trình người dùng hiện tên và `accountId` sẽ được tag. Không sửa story/AC/trạng thái trên Jira hay trang Confluence (profile company: hook chặn).
+- Comment Jira gửi BA: soạn sẵn từ file câu hỏi; **chỉ đăng khi người dùng đồng ý**. Đăng bằng `contentFormat: "html"`, mở đầu bằng mention BA: `<p><span data-type="mention" data-user-id="<accountId>">@<Tên></span> ...</p>`. Lấy `accountId` theo thứ tự: `ba_contact.account_id` trong `.sdlc/config.json`; người chốt SRS ghi trong intent hoặc `{docs}/<feature>/jira/snapshot.md`; cuối cùng tra `lookupJiraAccountId` theo `ba_contact.name` (hoặc tên người dùng nêu) và **hỏi người dùng xác nhận đúng người** (tra theo tên có thể ra nhiều người). Không tự đặt `accountId`; chưa xác định được thì viết `@<Tên>` dạng chữ thường và báo người dùng. Bản nháp trình người dùng hiện tên và `accountId` sẽ được tag. Không sửa story/AC/trạng thái trên Jira hay trang Confluence (profile company: hook chặn).
 - Câu hỏi chặn chưa được BA trả lời → `BLOCKED`. BA trả lời trong comment → ghi câu trả lời (link comment) vào file câu hỏi, chạy lại. BA sửa trang → `/sdlc-srs-import` version mới, chạy lại.
 
 ## Mẫu file review

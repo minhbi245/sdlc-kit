@@ -14,12 +14,12 @@ reviewers: []        # policy owner / tech lead đã duyệt
 ## Nguồn
 | Loại | Đường dẫn |
 |---|---|
-| SRS của BA (bản chụp, chỉ đọc) | docs/<feature>/srs/ba/<version>.md — chỉ khi SRS do BA sở hữu |
-| SRS (BA-Kit) | docs/<feature>/srs/<feature>-spec.md — tự viết, hoặc bản chuẩn hóa từ SRS của BA |
-| SRS review | docs/<feature>/srs/<feature>-srs-review.md (Verdict: …) |
-| User story + AC | docs/<feature>/userstories/ |
-| Thiết kế | design/<feature>/handoff/ · docs/<feature>/design/design-inventory.md |
-| Jira | docs/<feature>/jira/snapshot.md |
+| SRS của BA (bản chụp, chỉ đọc) | {docs}/<feature>/srs/ba/<version>.md — chỉ khi SRS do BA sở hữu |
+| SRS (BA-Kit) | {docs}/<feature>/srs/<feature>-spec.md — tự viết, hoặc bản chuẩn hóa từ SRS của BA |
+| SRS review | {docs}/<feature>/srs/<feature>-srs-review.md (Verdict: …) |
+| User story + AC | {docs}/<feature>/userstories/ |
+| Thiết kế | design/<feature>/handoff/ · {docs}/<feature>/design/design-inventory.md |
+| Jira | {docs}/<feature>/jira/snapshot.md |
 
 ## Tóm tắt
 <!-- 3–5 dòng: làm gì, cho ai, vì sao bây giờ. -->
@@ -47,7 +47,7 @@ reviewers: []        # policy owner / tech lead đã duyệt
 <!-- Lấy từ AC Given/When/Then đã xác nhận trong user story; mỗi dòng → một test. -->
 | ID | AC nguồn | Kiểm chứng (unit / integration / e2e / ảnh chụp) | Test case BA-Kit |
 |---|---|---|---|
-| AC1 | US-…/AC-… | | docs/<feature>/test/testcases/… |
+| AC1 | US-…/AC-… | | {docs}/<feature>/test/testcases/… |
 
 ## Triển khai & rollback
 <!-- Feature flag, thứ tự deploy, lệnh rollback, kiểm tra sau deploy. -->

@@ -28,9 +28,9 @@ Một máy dùng được cho cả hai: profile đặt theo repo (`profile` tron
 | | `personal` (mặc định) | `company` |
 |---|---|---|
 | Ai viết SRS | Claude + BA-Kit (`/srs`, `/userstory`, `/ac`) | BA công ty, trên Confluence, chốt version trong ticket Jira |
-| SRS trong repo | `docs/<f>/srs/<f>-spec.md`, sửa được | Bản chụp đúng version: `docs/<f>/srs/ba/<ngày>-v<version>.md`, **chỉ thêm file mới, không sửa** (hook) |
+| SRS trong repo | `{docs}/<f>/srs/<f>-spec.md`, sửa được | Bản chụp đúng version: `{docs}/<f>/srs/ba/<ngày>-v<version>.md`, **chỉ thêm file mới, không sửa** (hook) |
 | BA-Kit dùng để | Viết và phân tích | Phân tích: `/gap`, `/user-flow`, `/erd`, `/api-map`, `/test-cases`, `/doc-drift`; `/srs` chỉ để chuẩn hóa bản chụp; `/ac` chỉ để đề xuất AC gửi BA |
-| Bước phân tích | `/sdlc-srs-review` chế độ review | `/sdlc-srs-review` chế độ **readiness**: chỉ phần việc được giao, đủ để code chưa, câu hỏi gửi BA (`docs/<f>/analysis/questions-for-ba.md`) |
+| Bước phân tích | `/sdlc-srs-review` chế độ review | `/sdlc-srs-review` chế độ **readiness**: chỉ phần việc được giao, đủ để code chưa, câu hỏi gửi BA (`{docs}/<f>/analysis/questions-for-ba.md`) |
 | Jira / Confluence | Đọc; ghi qua BA-Kit `/jira` | Đọc + **comment** (người duyệt nội dung). Chuyển trạng thái: người xác nhận từng lần; Done/Cancel cần `allow-close` trước. Tạo ticket Bug/Task/Sub-task: cho qua; link ticket: người xác nhận. Hook chặn tạo Story/Epic, sửa ticket, sprint, sửa trang |
 | Drift | Mình sửa SRS | BA ra version mới → `/sdlc-srs-import` thêm bản chụp mới → spec báo DRIFT |
 | Chốt spec | Cần review PASS | Cần thêm `srs_version` trong spec và bản chụp trong `srs/ba/` |
@@ -95,7 +95,7 @@ BA-Kit và AgentKit có thể cài ở scope project (`<repo>/.claude/skills`) h
 | Tùy chọn | Ý nghĩa |
 |---|---|
 | `--agentkit-docs DIR` | đặt `paths.docs` của AgentKit sang thư mục khác (ví dụ `docs/_engineering`) để tách khỏi `docs/` của BA-Kit; chỉ nên dùng khi `docs/` còn trống, vì tài liệu AgentKit đang có ở `docs/` sẽ bị bỏ lại. `ak` không cho đặt khóa này bằng lệnh (từ 3.4) thì installer in đoạn YAML để thêm vào `.agentkit/config.yaml` |
-| `--ba-docs DIR` | đặt thư mục tài liệu BA của repo (ghi `docs_dir=DIR` vào `.ba-kit/config`; mặc định `docs`), ví dụ `requirements` để `docs/` còn lại là tài liệu của repo; khi cài `--local` chỉ thư mục này bị ẩn khỏi git. Từ chối khi `docs/` đã có tài liệu BA. Cần BA-Kit bản đọc `docs_dir`, nếu không skill BA-Kit vẫn ghi vào `docs/` (`doctor.sh` cảnh báo) |
+| `--ba-docs DIR` | đặt thư mục tài liệu BA của repo (ghi `docs_dir=DIR` vào `.ba-kit/config`; mặc định `docs`), ví dụ `requirements` để `docs/` còn lại là tài liệu của repo; khi cài `--local` chỉ thư mục này bị ẩn khỏi git. Installer điền thư mục này vào skill, template và khối CLAUDE.md lúc cài, nên đổi `docs_dir` sau đó thì chạy lại `install.sh` (`doctor.sh` cảnh báo khi lệch). Từ chối khi `docs/` đã có tài liệu BA. Cần BA-Kit bản đọc `docs_dir`, nếu không skill BA-Kit vẫn ghi vào `docs/` (`doctor.sh` cảnh báo) |
 | `--jira auto\|yes\|no` | thêm Atlassian MCP vào `.mcp.json` (auto: khi thấy BA-Kit; bỏ qua nếu đã có) |
 | `--jira-url URL` | mặc định `https://mcp.atlassian.com/v1/mcp/authv2`; Atlassian có hướng dẫn mới dùng `https://mcp.atlassian.com/v2/mcp`, chọn theo tài liệu hiện hành của Atlassian |
 | `--profile personal\|company` | đặt profile của repo; `company` tự thêm Atlassian MCP |
@@ -105,30 +105,30 @@ BA-Kit và AgentKit có thể cài ở scope project (`<repo>/.claude/skills`) h
 
 ### Chế độ local: chỉ giữ trên máy
 Dùng `install.sh --local` khi chưa muốn đưa intent, spec, SRS và cấu hình của kit lên GitHub (công ty hay cá nhân).
-- Ghi một khối `# sdlc-kit` vào `.git/info/exclude` (không bao giờ được push) gồm `intent/`, `design/`, `docs/`, `plans/`, `.sdlc/`, các file kit cài, `CLAUDE.local.md`, `.claude/settings.local.json`, và `.mcp.json`, `.agentkit/` nếu chúng chưa nằm trong git. File đã nằm trong git (ví dụ `docs/` có sẵn của repo) không bị ảnh hưởng.
+- Ghi một khối `# sdlc-kit` vào `.git/info/exclude` (không bao giờ được push) gồm `intent/`, `design/`, thư mục tài liệu BA (`docs/`, hoặc `docs_dir` trong `.ba-kit/config` cùng `.ba-kit/`), `plans/`, `.sdlc/`, các file kit cài, `CLAUDE.local.md`, `.claude/settings.local.json`, và `.mcp.json`, `.agentkit/` nếu chúng chưa nằm trong git. File đã nằm trong git (ví dụ `docs/` có sẵn của repo) không bị ảnh hưởng.
 - Không sửa file đã được git theo dõi: hook vào `.claude/settings.local.json`, luật vào `CLAUDE.local.md`; `.mcp.json` đã commit thì chỉ in lệnh `claude mcp add --transport http atlassian --scope local <url>`; `.agentkit/` đã commit thì bỏ qua prefs AgentKit (AgentKit không có scope local).
 - Không cài `.github/workflows`, không sửa `.gitignore`. Hook chặn Claude chạy `git add -f`/`--force`.
 - `doctor.sh` báo lỗi nếu file của kit đã bị commit hoặc stage.
-- Worktree và sub-session: installer ghi khối `# sdlc-kit` vào `.worktreeinclude` (cũng nằm trong exclude; dòng bạn tự thêm được giữ) để Claude Code chép `intent/`, `docs/`, `plans/`, `.sdlc/`, hook, skill, `CLAUDE.local.md` và `.claude/settings.local.json` sang worktree mới. Áp dụng cho `claude --worktree`, subagent `isolation: worktree` và phiên song song của app desktop; không áp dụng cho `git worktree add` gõ tay, và bị bỏ qua khi có hook `WorktreeCreate` (`doctor.sh` cảnh báo). Nếu `.worktreeinclude` đã nằm trong git thì installer không sửa và cảnh báo.
+- Worktree và sub-session: installer ghi khối `# sdlc-kit` vào `.worktreeinclude` (cũng nằm trong exclude; dòng bạn tự thêm được giữ) để Claude Code chép `intent/`, thư mục tài liệu BA, `plans/`, `.sdlc/`, hook, skill, `CLAUDE.local.md` và `.claude/settings.local.json` sang worktree mới. Áp dụng cho `claude --worktree`, subagent `isolation: worktree` và phiên song song của app desktop; không áp dụng cho `git worktree add` gõ tay, và bị bỏ qua khi có hook `WorktreeCreate` (`doctor.sh` cảnh báo). Nếu `.worktreeinclude` đã nằm trong git thì installer không sửa và cảnh báo.
 - Bản chép là ảnh chụp lúc tạo worktree: chốt spec trước khi tạo worktree. File sinh ra trong worktree (plan, báo cáo, `plan-ref.md`) không tự về checkout chính; chép tay nếu cần giữ.
 - Lịch sử chốt (`lock-log.md`) chỉ nằm trên đĩa.
 - Khi cần đưa lên git: `install.sh --shared`, rồi commit như bình thường.
 
 **Mặc định cho mọi repo trên máy**: tạo `~/.config/sdlc-kit/config.json` (hoặc `$XDG_CONFIG_HOME/sdlc-kit/config.json`) với `{"default_mode": "local"}`. Thứ tự ưu tiên: cờ `--local`/`--shared` → chế độ đã lưu trong `.sdlc/manifest.json` của repo → `default_mode` → `shared`. Khi một repo đang cài shared mà `default_mode` là local, `doctor.sh` cảnh báo kèm remote mà file kit và CI sẽ được push lên.
 
-Cài lại hoặc nâng cấp: chạy lại `install.sh` (idempotent; file kit bạn đã sửa tay được giữ; khóa cấu hình mới được bổ sung vào `.sdlc/config.json`, giá trị cũ giữ nguyên). Kiểm tra: `doctor.sh`; nên chạy sau mỗi lần cập nhật BA-Kit hoặc AgentKit. Gỡ: `uninstall.sh` (giữ intent/, docs/, design/, lock và cấu hình của bạn).
+Cài lại hoặc nâng cấp: chạy lại `install.sh` (idempotent; file kit bạn đã sửa tay được giữ; khóa cấu hình mới được bổ sung vào `.sdlc/config.json`, giá trị cũ giữ nguyên). Kiểm tra: `doctor.sh`; nên chạy sau mỗi lần cập nhật BA-Kit hoặc AgentKit. Gỡ: `uninstall.sh` (giữ intent/, thư mục tài liệu BA, design/, lock và cấu hình của bạn).
 
 ## Một tính năng từ đầu đến cuối
 
-Mỗi tính năng có **một slug** dùng chung: `intent/<feature>/`, `docs/<feature>/` (BA-Kit), `design/<feature>/`.
+Mỗi tính năng có **một slug** dùng chung: `intent/<feature>/`, `{docs}/<feature>/` (BA-Kit), `design/<feature>/`. `{docs}` là thư mục tài liệu BA: `docs_dir` trong `.ba-kit/config` của repo, mặc định `docs` (xem mục lưu ý `docs/`).
 
 1. **Jira** — `/sdlc-intake "project = SHOP AND sprint in openSprints() AND statusCategory != Done"`
-   Đọc ticket qua Atlassian MCP (không ghi), loại ticket xong/trùng/đã xử lý, phân loại *sẵn sàng / cần làm rõ / ngoài phạm vi*, gom theo epic thành tính năng, ghi báo cáo `docs/_intake/…`. Với tính năng bạn chọn: `docs/<feature>/jira/snapshot.md` và `intent/<feature>/intent.md` (`source: [SHOP-12, SHOP-15]`).
+   Đọc ticket qua Atlassian MCP (không ghi), loại ticket xong/trùng/đã xử lý, phân loại *sẵn sàng / cần làm rõ / ngoài phạm vi*, gom theo epic thành tính năng, ghi báo cáo `{docs}/_intake/…`. Với tính năng bạn chọn: `{docs}/<feature>/jira/snapshot.md` và `intent/<feature>/intent.md` (`source: [SHOP-12, SHOP-15]`).
 2. **Product owner** chốt intent: `/sdlc-intent` hỏi bằng hộp lựa chọn (Chốt / Sửa tiếp), chọn Chốt thì Claude đổi sang `status: accepted`.
 3. **Làm rõ** — BA-Kit `/brainstorm`, `/meet` cho các câu hỏi mở.
-4. **Claude Design** — trong Claude Design: Export → *Handoff to Claude Code* → Copy command (hoặc tải ZIP). Trong Claude Code: `/sdlc-design-import <feature>` rồi dán lệnh/đường dẫn. Bundle vào `design/<feature>/handoff/`, inventory (màn hình, trạng thái, trường, nội dung chữ, component, token) vào `docs/<feature>/design/design-inventory.md`. **Không code ở bước này.**
+4. **Claude Design** — trong Claude Design: Export → *Handoff to Claude Code* → Copy command (hoặc tải ZIP). Trong Claude Code: `/sdlc-design-import <feature>` rồi dán lệnh/đường dẫn. Bundle vào `design/<feature>/handoff/`, inventory (màn hình, trạng thái, trường, nội dung chữ, component, token) vào `{docs}/<feature>/design/design-inventory.md`. **Không code ở bước này.**
 5. **SRS** — BA-Kit `/srs <feature>` (đầu vào: intent, snapshot, inventory) → `/user-flow` → `/userstory` → `/ac`; thêm `/erd`, `/sequence`, `/api-map` khi cần.
-6. **Phân tích SRS** — `/sdlc-srs-review <feature>`: chạy `/gap` của BA-Kit, gọi subagent độc lập, kiểm tra đầy đủ / nhất quán / thiết kế / mơ hồ / kiểm chứng / luồng lỗi / dữ liệu / NFR / policy, lập ma trận *Jira → FR → US/AC → màn hình → test*, ghi `docs/<feature>/srs/<feature>-srs-review.md` với `Verdict:`. BLOCKED thì sửa bằng lệnh BA-Kit được gợi ý rồi chạy lại.
+6. **Phân tích SRS** — `/sdlc-srs-review <feature>`: chạy `/gap` của BA-Kit, gọi subagent độc lập, kiểm tra đầy đủ / nhất quán / thiết kế / mơ hồ / kiểm chứng / luồng lỗi / dữ liệu / NFR / policy, lập ma trận *Jira → FR → US/AC → màn hình → test*, ghi `{docs}/<feature>/srs/<feature>-srs-review.md` với `Verdict:`. BLOCKED thì sửa bằng lệnh BA-Kit được gợi ý rồi chạy lại.
 7. **Spec** — `/sdlc-spec <feature>`: spec kỹ thuật trỏ tới FR/US/AC/SCR (không chép SRS), thêm thiết kế kỹ thuật, dữ liệu/API, kiểm chứng, rollback; kiểm policy.
 8. **Chốt** — `/sdlc-spec` hỏi tech lead/PO bằng hộp lựa chọn; chọn Chốt thì Claude chạy `.sdlc/bin/sdlc_trace.py lock <feature> --by "Lan (Tech Lead)"` và Claude Code hiện hộp xác nhận (hạng, kết quả review, trạng thái intent, plan duyệt kèm). Người bấm cho phép thì spec mới được chốt. Tự chạy trong terminal cũng được:
    ```bash
@@ -153,7 +153,7 @@ Phù hợp với phiên con trong app desktop (mỗi phiên con bật **Worktree
 
 ```
 Phiên cha (thư mục chính, nhánh feat/<f> đã commit spec-lock)
- ├─ /sdlc-flow status, /sdlc-intake, cập nhật docs/_shared/
+ ├─ /sdlc-flow status, /sdlc-intake, cập nhật {docs}/_shared/
  ├─ Phiên con A  [worktree] → /ak-plan → (duyệt) → /ak-cook → /ak-test → /ak-ship → báo PR
  └─ Phiên con B  [worktree] → tính năng khác đã chốt → … → báo PR
 ```
@@ -161,7 +161,7 @@ Phiên cha (thư mục chính, nhánh feat/<f> đã commit spec-lock)
 - **Hook đúng trong worktree.** Claude Code giữ `${CLAUDE_PROJECT_DIR}` ở thư mục chính và truyền worktree qua trường `cwd`; từ 0.2.1 hook đọc `cwd`, nên khóa spec, đường dẫn bảo vệ, khóa test và cổng `/ak-*` áp dụng cho file của chính worktree (kể cả khi phiên chính sửa file trong `.claude/worktrees/…`).
 - **Lock đi theo nhánh.** sdlc-kit đặt `worktree.baseRef: "head"` (chỉ khi bạn chưa đặt) để worktree mới mang theo commit spec-lock. Nếu worktree tạo từ `main` chưa có lock, cổng chặn `/ak-plan`: an toàn, chỉ cần commit lock rồi mở lại.
 - **Khóa test khi fix bug** tính từ lúc tạo nhánh `fix/*` (theo reflog), nên nhánh fix tách từ nhánh tính năng vẫn được viết test tái hiện trước.
-- **Phân tích chạy tuần tự** (hoặc mỗi tính năng một worktree) vì BA-Kit ghi file chung trong `docs/_shared/`.
+- **Phân tích chạy tuần tự** (hoặc mỗi tính năng một worktree) vì BA-Kit ghi file chung trong `{docs}/_shared/`.
 - **Cloud thread của Projects không nạp** `.claude/settings.json`, skills hay `.mcp.json` của repo: không có hook và cổng. Chỉ dùng cloud thread cho việc đọc/phân tích; build chạy ở phiên local hoặc SSH. Lớp bảo vệ còn lại ở cloud là branch protection, CI review và environment approval.
 - Nhớ commit `.claude/` (settings, hooks, skills của cả ba kit) để mọi worktree đều có.
 
@@ -169,7 +169,7 @@ Phiên cha (thư mục chính, nhánh feat/<f> đã commit spec-lock)
 
 | Hook | Làm gì |
 |---|---|
-| `UserPromptSubmit` → `prompt` | Bạn gõ `/ak-plan` hoặc `/ak-cook` trỏ tới một tính năng (`intent/<f>/…`, `docs/<f>/…`, hoặc plan trong `plan-ref.md`) mà spec chưa chốt hoặc đang drift → lệnh không chạy, hiện lý do. Việc nhỏ không gắn tính năng (`/ak-cook "sửa typo"`) vẫn chạy. Cố ý bỏ qua: thêm `--sdlc-skip-gate`. `/sdlc-atoz` luôn bị cổng (kể cả khi `gated_commands` không liệt kê), phải gắn tính năng, không bỏ qua được bằng `--sdlc-skip-gate`, và hạng L bị chặn khi plan sửa sau `approve-plan`. |
+| `UserPromptSubmit` → `prompt` | Bạn gõ `/ak-plan` hoặc `/ak-cook` trỏ tới một tính năng (`intent/<f>/…`, `{docs}/<f>/…`, hoặc plan trong `plan-ref.md`) mà spec chưa chốt hoặc đang drift → lệnh không chạy, hiện lý do. Việc nhỏ không gắn tính năng (`/ak-cook "sửa typo"`) vẫn chạy. Cố ý bỏ qua: thêm `--sdlc-skip-gate`. `/sdlc-atoz` luôn bị cổng (kể cả khi `gated_commands` không liệt kê), phải gắn tính năng, không bỏ qua được bằng `--sdlc-skip-gate`, và hạng L bị chặn khi plan sửa sau `approve-plan`. |
 | `PreToolUse: Skill` → `pre-skill` | Cùng cổng khi chính Claude gọi skill `ak-plan`/`ak-cook`; Claude không dùng được `--sdlc-skip-gate`. |
 | `PreToolUse: Edit/Write…` → `pre-edit` | Chặn sửa spec đã chốt, `spec.lock.json`, `lock-log.md`; `protected_paths`; file test đã commit trên nhánh `fix/*`; nội dung dạng secret. |
 | `PreToolUse: mcp__.*` → `pre-mcp` | Profile company, ba mức cho tool Atlassian. **Cho qua:** đọc, comment, tạo ticket có `issueType` khớp `mcp_guard.create_issue_types` (mặc định Bug, Task, Sub-task/Subtask/Sub-bug; dùng khi điều tra ra bug con, việc con hoặc việc phát sinh). **Hỏi người** (hộp xác nhận của Claude Code): chuyển trạng thái thường (`transitionName` bắt buộc, để hook biết transition dẫn đi đâu), thao tác khớp `mcp_guard.ask` (mặc định `createJiraIssueLink`) và `executeWrite` không thuộc nhóm chặn. **Chặn:** tạo ticket thiếu `issueType`, loại khác (Story, Epic) hoặc kèm `assignToSprint`; sửa ticket, story, AC, tạo/sửa trang Confluence, đưa vào sprint/backlog, `executeDestructive`, và Done/Cancel (khớp `mcp_guard.closing_transitions`) cho tới khi người chạy `.sdlc/bin/sdlc_trace.py allow-close <KEY> --to done\|cancel --evidence <link> --by "<Tên>"` (Done: QA đã xác nhận OK; Cancel: đã chốt hủy); sau đó transition đó của đúng ticket ấy chuyển sang hỏi người, hộp thoại hiện bằng chứng. |
@@ -181,7 +181,7 @@ Mỗi lệnh hook gọi interpreter ghi trong `.sdlc/python` (installer ghi inte
 Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`, `trace_sources`, `trace_exclude`, `srs_review_path`, `jira.default_jql`, …). Luật chốt spec luôn bật, không tắt được từ config.
 
 ## Lưu ý khi chạy ba kit cùng nhau
-- **`docs/`**: BA-Kit ghi vào `docs/<tính năng>/` và vài file tổng hợp (`OVERVIEW.md`, `knowledge-graph.json`…); AgentKit mặc định ghi tài liệu chung của repo ở gốc `docs/`. Tên file không trùng nên dùng chung được; `doctor.sh` chỉ báo thông tin. Khi `docs/` đã có tài liệu của repo thì giữ AgentKit ở `docs/`; `--agentkit-docs docs/_engineering` chỉ hợp khi `docs/` còn trống. BA-Kit chưa có tùy chọn đổi thư mục.
+- **`docs/`**: mặc định BA-Kit ghi vào `docs/<tính năng>/` và vài file tổng hợp (`OVERVIEW.md`, `knowledge-graph.json`…); AgentKit mặc định ghi tài liệu chung của repo ở gốc `docs/`. Tên file không trùng nên dùng chung được; `doctor.sh` chỉ báo thông tin. Khi `docs/` đã có tài liệu của repo thì giữ AgentKit ở `docs/`; `--agentkit-docs docs/_engineering` chỉ hợp khi `docs/` còn trống. Repo mà `docs/` là tài liệu của repo (nhất là khi cài `--local`, vì chế độ này ẩn cả thư mục tài liệu BA khỏi git) nên đặt tài liệu BA riêng: `install.sh --ba-docs requirements` ghi `docs_dir=requirements` vào `.ba-kit/config`, BA-Kit và sdlc-kit cùng đọc khóa này, và `docs/` lại hiện trong `git status`. Thứ tự: cài BA-Kit và sdlc-kit bản đọc `docs_dir` trước, rồi mới đặt (`doctor.sh` cảnh báo khi BA-Kit đã cài chưa đọc được), và mở phiên Claude Code mới sau khi đặt. Sửa tay `docs_dir` thì chạy lại `install.sh` để skill sdlc-kit ghi vào thư mục mới. Bản này chưa tự chuyển tài liệu BA đang có: `--ba-docs` từ chối khi thư mục hiện tại đã có tài liệu BA.
 - **Ngữ cảnh**: theo BA-Kit, mô tả skill được nạp vào mọi phiên, nên cài skill không dùng sẽ tốn context. Ba kit cộng lại có nhiều skill: chỉ giữ các skill BA-Kit bạn thật sự dùng (cùng rules, agents, templates, scripts mà skill đó cần).
 - **`.env`**: BA-Kit `/api-test` để secret trong `.env`. sdlc-kit chặn Claude đọc và ghi `.env` (giữ `!.env.example` được phép); bạn tự điền `.env`.
 - **Hook của BA-Kit/AgentKit** nằm trong `.claude/hooks/` và được giữ nguyên khi gộp; `.claude/hooks/**` thuộc `protected_paths` nên Claude không tự sửa chúng.
@@ -202,7 +202,7 @@ Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`
 `managed/managed-settings.example.json` là điểm xuất phát; chỉnh trước khi dùng. Không bật `allowManagedHooksOnly` trừ khi đã đưa hook sdlc-kit (và hook BA-Kit/AgentKit bạn cần) vào managed settings: khóa này tắt mọi hook trong `.claude/settings.json`.
 
 ## Kiểm thử
-`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor), `tests/test_atoz.py` (cổng `/sdlc-atoz`, cấu hình `verification`), `tests/test_mcp_guard.py` (ba mức MCP của profile company, `allow-close`) `tests/test_python_path.py` (`.sdlc/python`, quay về `python3`), `tests/test_human_confirm.py` (hộp xác nhận cho lock, unlock, approve-plan, allow-close) và `tests/test_agentkit_prefs.py` (prefs AgentKit: chỉ đặt khóa sai, đoạn YAML khi `ak` từ chối). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
+`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor), `tests/test_atoz.py` (cổng `/sdlc-atoz`, cấu hình `verification`), `tests/test_mcp_guard.py` (ba mức MCP của profile company, `allow-close`) `tests/test_python_path.py` (`.sdlc/python`, quay về `python3`), `tests/test_human_confirm.py` (hộp xác nhận cho lock, unlock, approve-plan, allow-close), `tests/test_ba_docs_dir.py` (thư mục tài liệu BA theo `docs_dir`: installer điền skill và template, exclude, trace, hook, doctor) và `tests/test_agentkit_prefs.py` (prefs AgentKit: chỉ đặt khóa sai, đoạn YAML khi `ak` từ chối). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
 
 ## Giới hạn
 - Hook là rào chắn, không phải ranh giới bảo mật tuyệt đối. Ranh giới thật: sandbox, managed settings, branch protection, environment approval.

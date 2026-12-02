@@ -49,8 +49,9 @@ WORKTREE_INCLUDE = ".worktreeinclude"
 NOT_COPIED_TO_WORKTREES = ["evals/results/", ".claude/worktrees/", WORKTREE_INCLUDE]
 TRACE_BIN = os.path.join(KIT, "owned", ".sdlc", "bin")
 BA_KIT_PROJECT_DIR = ".ba-kit/"
+DOCS_PLACEHOLDER = "{docs}"
 BA_DOCS_SUBDIRS = ("srs", "userstories", "usecases", "integration", "jira", "analysis", "design", "brainstorms")
-BA_DOCS_SHARED_DIRS = ("_intake", "_shared")
+BA_DOCS_SHARED_DIRS = ("_intake", "_shared", "_bugs")
 LOCAL_TRACK_CHECK = ["intent", "design", ".sdlc", LOCAL_MEMORY, LOCAL_SETTINGS]
 OLD_TAMPER_PATTERN = (r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\bchmod\b|\bln\b|\btruncate\b)"
                       r".*(\.claude/hooks|\.claude/settings\.json|\.sdlc/)")
@@ -589,6 +590,23 @@ class Kit:
         shutil.copyfile(src, dest)
         make_exec(dest)
 
+    def owned_content(self, src, rel):
+        with open(src, "rb") as fh:
+            data = fh.read()
+        if rel.endswith(".md"):
+            data = data.replace(DOCS_PLACEHOLDER.encode(), self.ba_docs.encode())
+        return data
+
+    def write_bytes(self, rel, data):
+        if self.dry:
+            say("dry", f"copy {rel}")
+            return
+        dest = self.p(rel)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest, "wb") as fh:
+            fh.write(data)
+        make_exec(dest)
+
     def backup(self, rel):
         if self.dry or not os.path.exists(self.p(rel)):
             return
@@ -619,7 +637,8 @@ class Kit:
         new = {}
         for rel in self.kit_files("owned"):
             src, dest = os.path.join(src_root, rel), self.p(rel)
-            src_hash = sha(src)
+            data = self.owned_content(src, rel)
+            src_hash = hashlib.sha256(data).hexdigest()
             if os.path.exists(dest):
                 cur = sha(dest)
                 if cur == src_hash:
@@ -634,7 +653,7 @@ class Kit:
                     new[rel] = old.get(rel, "")
                     continue
                 self.backup(rel)
-            self.copy(src, rel)
+            self.write_bytes(rel, data)
             new[rel] = src_hash
             say("ok", rel)
         for rel, h in old.items():
@@ -656,7 +675,7 @@ class Kit:
 
     def install_claude_md(self):
         with open(os.path.join(KIT, "claude-md-block.md"), encoding="utf-8") as fh:
-            rules = fh.read().strip()
+            rules = fh.read().strip().replace(DOCS_PLACEHOLDER, self.ba_docs)
         if self.local:
             rules += (f"\n- Kit cài `--local`: file của kit (`intent/`, `{self.ba_docs}/`, `design/`, `plans/`, `.sdlc/`, "
                       "`CLAUDE.local.md`…) chỉ nằm trên máy này. Không đề xuất commit chúng, không dùng `git add -f`; "
@@ -946,7 +965,7 @@ class Kit:
 
     def write_manifest(self, files):
         data = {"version": VERSION, "installed_at": datetime.datetime.now().isoformat(timespec="seconds"),
-                "mode": "local" if self.local else "shared", "files": files}
+                "mode": "local" if self.local else "shared", "ba_docs": self.ba_docs, "files": files}
         self.write_text(MANIFEST, json.dumps(data, indent=2) + "\n")
 
 
@@ -1083,6 +1102,10 @@ def doctor(target):
     if ba_docs:
         configured = ba_docs_configured(target)
         say("info", f"Tài liệu BA: {ba_docs}/" + (" (docs_dir trong .ba-kit/config)" if configured else " (mặc định)"))
+        installed_docs = load_json(os.path.join(target, MANIFEST), {}).get("ba_docs") or "docs"
+        check(installed_docs == ba_docs, "Skill và template sdlc-kit đã cài theo thư mục tài liệu BA hiện tại",
+              f"skill và template sdlc-kit được cài cho {installed_docs}/ nhưng docs_dir giờ là {ba_docs}: "
+              "chạy lại install.sh", "warn")
         try:
             literal = literal_docs_sources(load_json(os.path.join(target, ".sdlc", "config.json"), {}))
         except ValueError:
