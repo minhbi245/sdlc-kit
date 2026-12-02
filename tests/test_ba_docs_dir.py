@@ -245,16 +245,109 @@ with tempfile.TemporaryDirectory() as tmp:
     ok(r.returncode == 1 and read(bad, ".ba-kit/config") == "docs_dir=../x\n", "--ba-docs sai: rc 1, không ghi",
        r.stdout[-1500:])
 
-    print("-- docs/ đã có tài liệu BA: không đổi thư mục")
-    busy = new_repo("busy")
-    r = install(busy)
-    write(busy, "docs/f/srs/a.md", "srs\n")
-    before = exclude_block(busy)
-    r = install(busy, "--ba-docs", "requirements")
-    ok(r.returncode == 1 and "docs/f/" in r.stdout, "--ba-docs khi docs/ có tài liệu BA: rc 1, nêu thư mục",
-       r.stdout[-1500:])
-    ok(not os.path.exists(os.path.join(busy, ".ba-kit")) and exclude_block(busy) == before,
-       "không ghi .ba-kit/config, exclude giữ nguyên")
+    def lock_feature(repo, f, docs="docs"):
+        write(repo, f"intent/{f}/intent.md", f"---\nid: {f}\nstatus: accepted\n---\n# Intent\n")
+        write(repo, f"intent/{f}/spec.md", "---\nstatus: draft\ntier: M\n---\n# Spec\n")
+        write(repo, f"{docs}/{f}/srs/{f}-spec.md", f"srs {f}\n")
+        write(repo, f"{docs}/{f}/srs/{f}-srs-review.md", "Verdict: PASS\n")
+        return trace(repo, "lock", f, "--by", "Lan")
+
+    def snapshot(repo):
+        return sorted(os.path.relpath(os.path.join(d, n), repo) for top in ("docs", "requirements", "intent")
+                      for d, _, names in os.walk(os.path.join(repo, top)) for n in names)
+
+    print("-- docs/ đã có tài liệu BA: --ba-docs chuyển sang thư mục mới")
+    mig = new_repo("mig")
+    install(mig)
+    write(mig, "docs/codebase-summary.md", "# AgentKit\n")
+    write(mig, "docs/OVERVIEW.md", "overview\n")
+    write(mig, "docs/_shared/jira-map.md", "map\n")
+    write(mig, "docs/f/srs/ba/v1.md", "ba v1\n")
+    write(mig, "docs/f/userstories/us.md", "us\n")
+    ok(lock_feature(mig, "f").returncode == 0, "chốt f trước khi chuyển")
+    ok(lock_feature(mig, "g").returncode == 0, "chốt g trước khi chuyển")
+    write(mig, "docs/g/srs/g-spec.md", "sửa sau khi chốt\n")
+    write(mig, "intent/h/intent.md", "---\nid: h\nstatus: draft\n---\n# Intent\n")
+    write(mig, "docs/h/notes.md", "notes\n")
+    lock_g_before = read(mig, "intent/g/spec.lock.json")
+
+    before = snapshot(mig)
+    r = install(mig, "--dry-run", "--ba-docs", "requirements")
+    ok(r.returncode == 0 and "chuyển docs/f/ → requirements/f/" in r.stdout and "chuyển docs/h/ → requirements/h/" in r.stdout
+       and "chuyển docs/OVERVIEW.md → requirements/OVERVIEW.md" in r.stdout, "dry-run in từng cặp nguồn → đích",
+       r.stdout[-2500:])
+    ok("intent/f/spec.lock.json: đổi" in r.stdout and "intent/g/spec.lock.json: giữ nguyên" in r.stdout,
+       "dry-run in lock sẽ đổi và lock sẽ DRIFT", r.stdout[-2500:])
+    ok(snapshot(mig) == before and not os.path.exists(os.path.join(mig, ".ba-kit")), "dry-run không chuyển gì")
+
+    r = install(mig, "--ba-docs", "requirements")
+    ok(r.returncode == 0, "--ba-docs requirements chuyển xong, rc 0", r.stdout[-2500:])
+    ok(read(mig, ".ba-kit/config") == "docs_dir=requirements\n", "ghi docs_dir=requirements")
+    ok(all(read(mig, rel) is not None for rel in ("requirements/f/srs/f-spec.md", "requirements/f/srs/ba/v1.md",
+                                                     "requirements/f/userstories/us.md", "requirements/_shared/jira-map.md",
+                                                     "requirements/OVERVIEW.md", "requirements/h/notes.md",
+                                                     "requirements/g/srs/g-spec.md")),
+       "tài liệu BA nằm ở requirements/", snapshot(mig))
+    ok([p for p in snapshot(mig) if p.startswith("docs")] == ["docs/codebase-summary.md"],
+       "docs/ chỉ còn codebase-summary.md của AgentKit", snapshot(mig))
+    lock_f = json.loads(read(mig, "intent/f/spec.lock.json"))
+    ok("requirements/f/srs/f-spec.md" in lock_f["files"] and "requirements/f/srs/ba/v1.md" in lock_f["files"]
+       and not [k for k in lock_f["files"] if k.startswith("docs/")] and lock_f["locked_by"] == "Lan",
+       "lock f đổi mọi khóa docs/ sang requirements/, giữ người chốt", lock_f)
+    ok(trace(mig, "check", "f").returncode == 0, "check f khớp sau khi chuyển", trace(mig, "check", "f").stdout)
+    ok("**MOVE**" in (read(mig, "intent/f/lock-log.md") or "") and "docs/ → requirements/" in read(mig, "intent/f/lock-log.md"),
+       "lock-log.md của f có dòng MOVE", read(mig, "intent/f/lock-log.md"))
+    ok(read(mig, "intent/g/spec.lock.json") == lock_g_before and "**MOVE**" not in (read(mig, "intent/g/lock-log.md") or ""),
+       "lock g không khớp hash: giữ nguyên, không ghi MOVE")
+    ok(trace(mig, "check", "g").returncode == 1, "check g báo DRIFT")
+    ok("check f: khớp" in r.stdout and "check g: DRIFT" in r.stdout, "install in kết quả check từng tính năng",
+       r.stdout[-2500:])
+    ok(edit(mig, "requirements/f/srs/ba/v1.md")[0] == 2, "hook bảo vệ bản chụp ở chỗ mới")
+
+    before = snapshot(mig)
+    lock_f_text = read(mig, "intent/f/spec.lock.json")
+    r = install(mig, "--ba-docs", "requirements")
+    ok(r.returncode == 0 and "đã đúng" in r.stdout and snapshot(mig) == before
+       and read(mig, "intent/f/spec.lock.json") == lock_f_text, "chạy lại lần hai: không đổi gì", r.stdout[-1500:])
+
+    r = install(mig, "--ba-docs", "docs")
+    ok(r.returncode == 0 and read(mig, "docs/f/srs/f-spec.md") is not None
+       and not os.path.exists(os.path.join(mig, "requirements")), "--ba-docs docs chuyển ngược về docs/", r.stdout[-2000:])
+    ok(trace(mig, "check", "f").returncode == 0 and read(mig, "intent/f/lock-log.md").count("**MOVE**") == 2,
+       "chuyển ngược: check f khớp, thêm một dòng MOVE")
+
+    print("-- chuyển: dừng khi đích có file trùng tên")
+    clash = new_repo("clash")
+    install(clash)
+    write(clash, "docs/f/srs/a.md", "docs\n")
+    write(clash, "requirements/f/srs/a.md", "đã có\n")
+    before = snapshot(clash)
+    r = install(clash, "--ba-docs", "requirements")
+    ok(r.returncode == 1 and "trùng tên" in r.stdout and "requirements/f/srs/a.md" in r.stdout,
+       "đích có file trùng tên: rc 1, nêu file", r.stdout[-1500:])
+    ok(snapshot(clash) == before and not os.path.exists(os.path.join(clash, ".ba-kit")), "không chuyển, không ghi config")
+
+    print("-- chuyển: file BA đang nằm trong git")
+    tracked = new_repo("tracked")
+    install(tracked)
+    ok(lock_feature(tracked, "f").returncode == 0, "chốt f")
+    subprocess.run(["git", "add", "-f", "docs"], cwd=tracked, env=env)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "docs"], cwd=tracked, env=env)
+    before = snapshot(tracked)
+    r = install(tracked, "--ba-docs", "requirements")
+    ok(r.returncode == 1 and "nằm trong git" in r.stdout and "mkdir -p requirements" in r.stdout
+       and "git mv docs/f requirements/f" in r.stdout,
+       "file BA trong git: rc 1, gợi ý git mv", r.stdout[-1500:])
+    ok(snapshot(tracked) == before and not os.path.exists(os.path.join(tracked, ".ba-kit")), "không chuyển, không ghi config")
+    os.makedirs(os.path.join(tracked, "requirements"))
+    subprocess.run(["git", "mv", "docs/f", "requirements/f"], cwd=tracked, env=env)
+    r = install(tracked, "--ba-docs", "requirements")
+    lock_f = json.loads(read(tracked, "intent/f/spec.lock.json"))
+    ok(r.returncode == 0 and "requirements/f/srs/f-spec.md" in lock_f["files"]
+       and not [k for k in lock_f["files"] if k.startswith("docs/")],
+       "sau git mv, chạy lại: đổi khóa lock theo hash", r.stdout[-1500:])
+    ok(trace(tracked, "check", "f").returncode == 0 and "**MOVE**" in read(tracked, "intent/f/lock-log.md"),
+       "sau git mv: check khớp, có MOVE")
 
     print("-- config cũ ghi cứng docs/")
     old = new_repo("old")
@@ -273,7 +366,7 @@ with tempfile.TemporaryDirectory() as tmp:
        "không còn docs/ cứng trong config", cfg)
     ok("còn ghi cứng docs/" not in kit("doctor.sh", old).stdout, "doctor hết cảnh báo sau khi cài lại")
 
-    for repo in (plain, req, bad, old):
+    for repo in (plain, req, bad, old, mig):
         bin_dir = os.path.join(repo, ".sdlc", "bin")
         ok(not os.path.exists(os.path.join(bin_dir, "__pycache__")),
            f"{os.path.basename(repo)}: không có bytecode trong .sdlc/bin",
