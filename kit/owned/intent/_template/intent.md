@@ -2,6 +2,7 @@
 id: feature-slug         # trùng tên thư mục intent/<feature>/ và {docs}/<feature>/ (BA-Kit)
 title:
 status: draft        # draft | accepted | rejected — chỉ product owner đổi sang accepted
+accepted_by:         # người chọn Chốt; trống khi còn draft
 owner:               # product owner
 source: []           # key Jira (PROJ-123), link issue, hoặc incident/<...>
 created: YYYY-MM-DD

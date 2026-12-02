@@ -121,7 +121,7 @@ Dùng khi spec đã chốt và muốn agent tự chạy tới PR với một l�
 1. Sáng: `sprint-tasks` cho nền tảng của mình; chọn 1 đến 2 ticket theo thứ tự: bug PROD hoặc High, việc đã hết phụ thuộc, việc của mình đang chặn người khác.
 2. Trước khi nhận việc: xem việc đang dở có chạm cùng file không. Việc gần xong và đã được approve thì merge trước, việc chưa push thì rebase sau.
 3. Trong ngày: `/sdlc-flow <f>` khi không nhớ bước tiếp theo; `sdlc_trace.py status` cho toàn cảnh.
-4. Sau sự cố hoặc lỗi lặp lại: `/sdlc-lesson` để ghi bài học vào luật của repo.
+4. Sau sự cố hoặc lỗi lặp lại: `/sdlc-lesson` để ghi bài học thành bản ghi `proposed` trong `knowledge/`, kèm eval; người kích hoạt.
 5. Cuối ngày: cập nhật `plans/STATUS.md`, một dòng trạng thái cho mỗi việc đang mở.
 
 ## 8. Xử lý khi bị chặn

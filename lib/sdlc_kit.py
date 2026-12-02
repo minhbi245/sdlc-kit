@@ -541,7 +541,8 @@ class Kit:
 
     def local_artifact_dirs(self):
         ba_kit = [BA_KIT_PROJECT_DIR] if self.ba_docs_override or ba_docs_configured(self.target) else []
-        return ["intent/", "design/", self.ba_docs + "/", "plans/", ".sdlc/", "evals/results/", ".claude/worktrees/"] + ba_kit
+        return ["intent/", "knowledge/", "design/", self.ba_docs + "/", "plans/", ".sdlc/", "evals/results/",
+                ".claude/worktrees/"] + ba_kit
 
     def set_ba_docs(self, docs):
         if docs is None:
@@ -1373,7 +1374,7 @@ def cmd_uninstall(args):
     kit.sync_worktree_include()
     if not kit.dry and os.path.exists(kit.p(MANIFEST)):
         os.remove(kit.p(MANIFEST))
-    say("info", "Giữ nguyên các file của bạn: intent/ (kể cả spec.lock.json), docs/, design/, LESSONS.md, REVIEW.md, "
+    say("info", "Giữ nguyên các file của bạn: intent/ (kể cả spec.lock.json), knowledge/, docs/, design/, LESSONS.md, REVIEW.md, "
                ".sdlc/config.json, ops/, evals/tasks/, và server atlassian trong .mcp.json (BA-Kit /jira cũng dùng).")
     return 0
 

@@ -58,12 +58,16 @@ BYPASSES = (
     ("install -m 644 /tmp/forged.json intent/feat/spec.lock.json", "install ghi đè spec.lock.json"),
     ("cp /tmp/forged.json intent/feat/spec.lock.jso?", "cp vào spec.lock.json qua glob"),
     ("cat .sdlc/bin/sdlc_trace.py > /tmp/t.py", "chép sdlc_trace.py ra ngoài để chạy bản sao"),
+    (".sdlc/bin/sdlc_trace.py lessons-import", "lessons-import ghi knowledge/, để người chạy"),
 )
 
 ALLOWED = (
     (".sdlc/bin/sdlc_trace.py check feat", "sdlc_trace.py check"),
     ("python3 .sdlc/bin/sdlc_trace.py status", "python3 sdlc_trace.py status"),
     (".sdlc/bin/sdlc_trace.py sources feat", "sdlc_trace.py sources"),
+    (".sdlc/bin/sdlc_trace.py status --json", "sdlc_trace.py status --json"),
+    ("python3 .sdlc/bin/sdlc_trace.py check --json feat", "python3 sdlc_trace.py check --json"),
+    (".sdlc/bin/sdlc_trace.py knowledge-id", "sdlc_trace.py knowledge-id chỉ in ID"),
     (".sdlc/bin/sdlc_trace.py check lock-screen", "check một tính năng tên có chữ lock"),
     ("python3 .sdlc/bin/sdlc_trace.py check feat 2>&1", "check kèm 2>&1"),
     (".sdlc/bin/sdlc_trace.py status | head -20", "status | head"),

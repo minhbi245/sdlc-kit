@@ -34,7 +34,7 @@ Cần Atlassian MCP đã kết nối (`/mcp` để đăng nhập). Nếu không 
 7. **Với mỗi tính năng được chọn**:
    - Ghi `{docs}/<feature>/jira/snapshot.md`: mỗi ticket một mục (key, link, summary, status, `updated`, description rút gọn ≤ 30 dòng, AC gốc, comment quan trọng, attachment/link). Đây là bằng chứng nguồn mà spec lock sẽ băm, nên chỉ ghi dữ liệu từ Jira, không diễn giải.
    - Tạo hoặc cập nhật `intent/<feature>/intent.md` từ `intent/_template/intent.md`: `source:` liệt kê key Jira, điền các mục từ ticket, đưa mọi điểm "cần làm rõ" vào "Câu hỏi mở", `status: draft`.
-   - Profile company: `srs_owner: ba`; ghi link + version SRS đã chốt và phần việc được giao vào intent. Ticket đã được PO/BA duyệt trên Jira thì ghi `status: accepted` **chỉ khi người dùng xác nhận**, kèm `owner:` là PO/BA trên ticket. Bước tiếp theo là `/sdlc-srs-import <feature>`.
+   - Profile company: `srs_owner: ba`; ghi link + version SRS đã chốt và phần việc được giao vào intent. Ticket đã được PO/BA duyệt trên Jira thì ghi `status: accepted` **chỉ khi người dùng xác nhận**, kèm `owner:` là PO/BA trên ticket và `accepted_by:` là người xác nhận. Bước tiếp theo là `/sdlc-srs-import <feature>`.
    - Ticket ghi rõ rủi ro (thanh toán, dữ liệu, bảo mật) → `tier: L` trong intent.
    - Nếu ticket có link Claude Design: ghi vào intent và nhắc chạy `/sdlc-design-import <feature>`.
    - **GitHub issue của repo này** (mỗi ticket một issue trong mỗi repo có phần việc của ticket): tìm bằng `gh issue list --state all --search "<KEY> in:title" --json number,title,state,url`.
