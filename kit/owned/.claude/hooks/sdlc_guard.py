@@ -4,7 +4,7 @@
 Registered in .claude/settings.json by the sdlc-kit installer. Each command runs the interpreter
 recorded in .sdlc/python (falling back to python3 on PATH) on this script:
   <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-edit   (PreToolUse: Edit|Write|MultiEdit|NotebookEdit)
-  <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-bash   (PreToolUse: Bash — lock, unlock, approve-plan, allow-close ask the user)
+  <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-bash   (PreToolUse: Bash — lock, unlock, approve-plan, allow-close ask the user; other commands naming the lock records or sdlc_trace must be read-only)
   <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" post-edit  (PostToolUse: Edit|Write|MultiEdit)
   <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" prompt     (UserPromptSubmit: gate /ak-plan, /ak-cook)
   <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-skill  (PreToolUse: Skill — same gate when Claude calls it)
@@ -98,6 +98,18 @@ SECRET_PATTERNS = [
 LOCK_FILE_RE = re.compile(r"^intent/([^/]+)/(spec\.lock\.json|lock-log\.md)$")
 LOCKED_SPEC_RE = re.compile(r"^intent/([^/]+)/spec\.md$")
 HUMAN_ACTION_RE = re.compile(r"sdlc_trace\.py\s+(--root\s+\S+\s+)?(lock|unlock|approve-plan|allow-close)\b")
+HUMAN_RECORD_RE = re.compile(r"sdlc_trace|spec[.?*\[\]]+lock|lock-log[.?*\[\]]|jira-close[.?*\[\]]")
+READ_ONLY_COMMANDS = {
+    "cat", "head", "tail", "ls", "wc", "grep", "egrep", "fgrep", "rg", "jq", "diff", "cmp", "stat", "file",
+    "test", "[", "echo", "printf", "cd", "pwd", "true", "shasum", "sha256sum", "md5", "md5sum", "readlink",
+    "realpath", "basename", "dirname",
+}
+GIT_READ_ONLY = {"add", "blame", "cat-file", "commit", "diff", "grep", "log", "ls-files", "ls-tree", "rev-parse",
+                 "show", "status"}
+TRACE_READ_ACTIONS = {"check", "status", "sources"}
+SHELL_SEPARATORS = {";", "&&", "||", "|", "&", "(", ")"}
+HUMAN_MANUAL = ("Ask the user to run `.sdlc/bin/sdlc_trace.py lock|unlock|approve-plan <feature> --by <name>` "
+                "(or `allow-close <KEY>` for a Jira Done/Cancel) in their own terminal.")
 CONFIRM_MODES = {"default", "acceptEdits", "plan", "auto"}
 UNSAFE_SHELL_RE = re.compile(r"[$`\\\n\r]")
 BARE_PYTHON_RE = re.compile(r"^python3?(\.\d+)*$")
@@ -290,10 +302,6 @@ def ba_docs_dir(root):
         return reader(root)
     except ValueError as exc:
         block(f"{exc}. Ask a human to fix .ba-kit/config; edits are blocked until then.")
-
-
-def human_only_patterns(docs):
-    return [rf"{WRITE_COMMAND}.*{re.escape(docs)}/\S*/srs/ba/", rf"{WRITE_COMMAND}.*(spec\.lock\.json|lock-log\.md)"]
 
 
 def check_ba_snapshot(root, rel, tool):
@@ -526,12 +534,9 @@ def check_secrets(rel, text, cfg):
 
 
 def check_bash(root, cmd, cfg):
-    writes = re.search(WRITE_COMMAND, cmd)
-    for pattern in human_only_patterns(ba_docs_dir(root)) if writes else []:
-        if re.search(pattern, cmd):
-            block("The lock files and the BA's SRS snapshot are human-owned. Change them through "
-                  "`.sdlc/bin/sdlc_trace.py lock|unlock|approve-plan`; new SRS versions come in as new files via "
-                  "/sdlc-srs-import.")
+    if re.search(WRITE_COMMAND, cmd) and re.search(rf"{WRITE_COMMAND}.*{re.escape(ba_docs_dir(root))}/\S*/srs/ba/", cmd):
+        block("The BA's SRS snapshot is human-owned and never edited; new SRS versions come in as new files via "
+              "/sdlc-srs-import.")
     for pattern in cfg.get("tamper_command_patterns") or []:
         if re.search(pattern, cmd):
             block("This command would modify sdlc-kit's guardrails or delete broadly "
@@ -567,8 +572,10 @@ def recorded_python(root):
 
 def parse_human_action(payload, cmd):
     tokens = human_action_tokens(cmd)
-    if not tokens:
-        return None
+    return parse_trace_call(payload, tokens) if tokens else None
+
+
+def parse_trace_call(payload, tokens):
     cwd = payload.get("cwd") or project_root(payload)
     roots = candidate_roots(payload)
     head = tokens.pop(0)
@@ -646,20 +653,66 @@ def human_action_summary(root, action, positional, options):
 def check_human_action(payload, cmd):
     if not HUMAN_ACTION_RE.search(cmd):
         return
-    manual = ("Ask the user to run `.sdlc/bin/sdlc_trace.py lock|unlock|approve-plan <feature> --by <name>` "
-              "(or `allow-close <KEY>` for a Jira Done/Cancel) in their own terminal.")
     mode = payload.get("permission_mode")
     if mode not in CONFIRM_MODES:
         block(f"Locking or unlocking a spec, approving a plan and allowing a Jira close are human decisions. "
               f"Permission mode `{mode or 'unknown'}` may not show a confirmation dialog, so the command is blocked. "
-              + manual)
+              + HUMAN_MANUAL)
     parsed = parse_human_action(payload, cmd)
     if not parsed or parsed[1] not in ("lock", "unlock", "approve-plan", "allow-close"):
         block("Locking or unlocking a spec, approving a plan and allowing a Jira close are human decisions. "
               "Only one plain call of this project's `.sdlc/bin/sdlc_trace.py` can go to the user for confirmation: "
-              "run it on its own, without `;`, `&&`, pipes, redirection, `$` or backslashes. " + manual)
+              "run it on its own, without `;`, `&&`, pipes, redirection, `$` or backslashes. " + HUMAN_MANUAL)
     root, action, positional, options = parsed
     ask(human_action_summary(root, action, positional, options))
+
+
+def shell_segments(cmd):
+    if UNSAFE_SHELL_RE.search(cmd):
+        return None
+    lexer = shlex.shlex(cmd.replace(" 2>&1", ""), posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return None
+    segments = [[]]
+    for tok in tokens:
+        if tok in SHELL_SEPARATORS:
+            segments.append([])
+        elif tok and set(tok) <= set("();<>|&"):
+            return None
+        else:
+            segments[-1].append(tok)
+    return [s for s in segments if s]
+
+
+def git_read_only(args):
+    while args and args[0] in ("--no-pager", "-C"):
+        args = args[2:] if args[0] == "-C" else args[1:]
+    return bool(args) and args[0] in GIT_READ_ONLY and not any(a.startswith("--output") for a in args)
+
+
+def read_only_segment(payload, tokens):
+    if tokens[0] == "git":
+        return git_read_only(tokens[1:])
+    if tokens[0] in READ_ONLY_COMMANDS:
+        return not any(t.startswith("--pre") for t in tokens)
+    call = parse_trace_call(payload, list(tokens))
+    return bool(call) and call[1] in TRACE_READ_ACTIONS
+
+
+def check_human_records(payload, cmd):
+    if not HUMAN_RECORD_RE.search(cmd):
+        return
+    segments = shell_segments(cmd)
+    if segments and all(read_only_segment(payload, s) for s in segments):
+        return
+    block("This command names a human-owned record (`intent/<f>/spec.lock.json`, `intent/<f>/lock-log.md`, "
+          "`.sdlc/jira-close.json`) or `sdlc_trace`, and it is not read-only. Read the records with cat, head, jq, "
+          "grep or git diff/log/show, and run `.sdlc/bin/sdlc_trace.py check|status|sources` as a plain call. "
+          "Interpreters, git checkout/restore and other writes on these names are blocked, so locks stay a human "
+          "decision. " + HUMAN_MANUAL)
 
 
 FORCE_ADD_RE = re.compile(r"\bgit\b[^;&|]*\badd\b[^;&|]*\s(--force|-[a-zA-Z]*f[a-zA-Z]*)(\s|$)")
@@ -756,6 +809,7 @@ def main():
             check_bash(root, ti.get("command") or "", cfg)
             check_local_force_add(candidate_roots(payload), ti.get("command") or "")
             check_human_action(payload, ti.get("command") or "")
+            check_human_records(payload, ti.get("command") or "")
     elif mode == "post-edit":
         if tool not in EDIT_TOOLS:
             return
