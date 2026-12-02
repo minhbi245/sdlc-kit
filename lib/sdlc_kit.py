@@ -286,6 +286,33 @@ def atlassian_mcp_configured(target):
     return None
 
 
+AGENTKIT_PROJECT_CONFIG = ".agentkit/config.yaml"
+AGENTKIT_PATH_DEFAULTS = {"paths.plans": "plans", "paths.docs": "docs"}
+
+
+def agentkit_resolved_prefs(target):
+    try:
+        res = subprocess.run(["ak", "config", "prefs", "resolve", "--json"], cwd=target,
+                             capture_output=True, text=True, timeout=30)
+        prefs = json.loads(res.stdout).get("prefs") if res.returncode == 0 else None
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+        return None
+    return prefs if isinstance(prefs, dict) else None
+
+
+def agentkit_pref_value(prefs, key):
+    if key == "privacy_block":
+        return "false" if prefs.get("privacyBlock") is False else "true"
+    paths = prefs.get("paths") if isinstance(prefs.get("paths"), dict) else {}
+    return str(paths.get(key.split(".", 1)[1]) or AGENTKIT_PATH_DEFAULTS[key])
+
+
+def agentkit_yaml(key, value):
+    if key.startswith("paths."):
+        return f"paths:\n  {key.split('.', 1)[1]}: {value}"
+    return f"{key}: {value}"
+
+
 def agentkit_docs_path(target):
     path = os.path.join(target, ".agentkit", "config.yaml")
     try:
@@ -759,10 +786,15 @@ class Kit:
                         "(AgentKit không có scope local).")
             return ak
         # Keep AgentKit plans and Claude Code plan mode in the same folder as the SDLC artifacts link to.
-        prefs = [("paths.plans", "plans"), ("privacy_block", "true")]
+        wanted = [("paths.plans", "plans"), ("privacy_block", "true")]
         if docs_dir:
-            prefs.append(("paths.docs", docs_dir))
-        for key, value in prefs:
+            wanted.append(("paths.docs", docs_dir))
+        resolved = agentkit_resolved_prefs(self.target)
+        for key, value in wanted:
+            current = None if resolved is None else agentkit_pref_value(resolved, key)
+            if current == value:
+                say("skip", f"AgentKit: {key}={value} (đã đúng)")
+                continue
             cmd = ["ak", "config", "prefs", "set", key, value, "--scope", "project"]
             if self.dry:
                 say("dry", " ".join(cmd))
@@ -770,8 +802,12 @@ class Kit:
             res = subprocess.run(cmd, cwd=self.target, capture_output=True, text=True)
             if res.returncode == 0:
                 say("ok", f"AgentKit: {key}={value} (project)")
-            else:
-                say("warn", f"AgentKit: không đặt được {key} ({(res.stderr or res.stdout).strip()[:200]})")
+                continue
+            snippet = "\n".join("      " + line for line in agentkit_yaml(key, value).splitlines())
+            say("warn", f"AgentKit: không đặt được {key}={value}"
+                        + (f" (đang là {current})" if current is not None else "")
+                        + f" bằng `ak config prefs set` ({(res.stderr or res.stdout).strip()[:160]}). "
+                        f"Thêm vào {AGENTKIT_PROJECT_CONFIG}, gộp với khối có sẵn:\n{snippet}")
         return ak
 
     def write_manifest(self, files):
