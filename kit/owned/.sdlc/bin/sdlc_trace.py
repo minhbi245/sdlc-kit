@@ -3,9 +3,10 @@
 
 Nguồn của một tính năng <feature> (cấu hình bằng `trace_sources` trong .sdlc/config.json):
   intent/<feature>/intent.md, intent/<feature>/spec.md      (sdlc-kit)
-  docs/<feature>/srs/**, userstories/**, usecases/**, ...   (BA-Kit)
-  docs/<feature>/jira/**                                    (snapshot ticket Jira từ /sdlc-intake)
-  docs/<feature>/design/**, design/<feature>/**             (inventory + handoff bundle Claude Design)
+  {docs}/<feature>/srs/**, userstories/**, usecases/**, ... (BA-Kit)
+  {docs}/<feature>/jira/**                                  (snapshot ticket Jira từ /sdlc-intake)
+  {docs}/<feature>/design/**, design/<feature>/**           (inventory + handoff bundle Claude Design)
+{docs} là thư mục tài liệu BA: `docs_dir` trong .ba-kit/config của repo, mặc định docs.
 
 Lệnh:
   sdlc_trace.py status                         bảng trạng thái mọi tính năng
@@ -17,16 +18,14 @@ Lệnh:
 
 Hạng: M (mặc định) = chốt spec và duyệt plan trong một lần; L (spec có `risk`, hoặc `tier: L`) = chốt spec,
 rồi duyệt plan riêng. Việc nhỏ không gắn tính năng (hạng S) không đi qua cổng nào.
-Profile company (hoặc intent `srs_owner: ba`): SRS là của BA, bản chụp nằm ở docs/<feature>/srs/ba/,
+Profile company (hoặc intent `srs_owner: ba`): SRS là của BA, bản chụp nằm ở {docs}/<feature>/srs/ba/,
 và spec phải ghi `srs_version`.
 
 Lock ghi intent/<feature>/spec.lock.json và nhật ký intent/<feature>/lock-log.md.
 """
-import argparse
 import datetime
 import fnmatch
 import glob
-import hashlib
 import json
 import os
 import re
@@ -35,17 +34,21 @@ import sys
 DEFAULT_SOURCES = [
     "intent/{feature}/intent.md",
     "intent/{feature}/spec.md",
-    "docs/{feature}/srs/**",
-    "docs/{feature}/userstories/**",
-    "docs/{feature}/usecases/**",
-    "docs/{feature}/integration/**",
-    "docs/{feature}/jira/**",
-    "docs/{feature}/analysis/**",
-    "docs/{feature}/design/**",
+    "{docs}/{feature}/srs/**",
+    "{docs}/{feature}/userstories/**",
+    "{docs}/{feature}/usecases/**",
+    "{docs}/{feature}/integration/**",
+    "{docs}/{feature}/jira/**",
+    "{docs}/{feature}/analysis/**",
+    "{docs}/{feature}/design/**",
     "design/{feature}/**",
 ]
 DEFAULT_EXCLUDE = ["*-preview.html", "*-srs-review.md", ".DS_Store", "*.pyc"]
-DEFAULT_REVIEW = "docs/{feature}/srs/{feature}-srs-review.md"
+DEFAULT_REVIEW = "{docs}/{feature}/srs/{feature}-srs-review.md"
+BA_KIT_CONFIG = ".ba-kit/config"
+DEFAULT_DOCS_DIR = "docs"
+DOCS_DIR_LINE = re.compile(r"^\s*docs_dir\s*=\s*(.*?)\s*$")
+DRIVE_LETTER = re.compile(r"^[A-Za-z]:")
 VERDICT_RE = re.compile(r"^\s*(?:\*\*)?Verdict(?:\*\*)?\s*:\s*(?:\*\*)?\s*(PASS-WITH-NOTES|PASS|BLOCKED)", re.M | re.I)
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
@@ -73,6 +76,8 @@ def load_cfg(root):
 
 
 def sha(path):
+    import hashlib
+
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(65536), b""):
@@ -92,13 +97,42 @@ def lock_path(root, feature):
     return os.path.join(root, "intent", feature, "spec.lock.json")
 
 
+class BadDocsDir(ValueError):
+    pass
+
+
+def valid_docs_dir(value):
+    parts = value.split("/")
+    return (bool(value) and "\\" not in value and not value.startswith("~") and not DRIVE_LETTER.match(value)
+            and all(part not in ("", ".", "..") for part in parts))
+
+
+def ba_docs_dir(root):
+    try:
+        with open(os.path.join(root, BA_KIT_CONFIG), encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return DEFAULT_DOCS_DIR
+    values = [m.group(1) for m in map(DOCS_DIR_LINE.match, lines) if m]
+    if not values:
+        return DEFAULT_DOCS_DIR
+    if not valid_docs_dir(values[-1]):
+        raise BadDocsDir(f"{BA_KIT_CONFIG}: docs_dir={values[-1]!r} không hợp lệ (cần đường dẫn tương đối, "
+                         "không có `..`, không có `/` ở đầu hay cuối)")
+    return values[-1]
+
+
+def expand(pattern, root, feature):
+    return pattern.replace("{docs}", ba_docs_dir(root)).replace("{feature}", feature)
+
+
 def sources(root, feature, cfg=None):
     cfg = cfg if cfg is not None else load_cfg(root)
     patterns = cfg.get("trace_sources") or DEFAULT_SOURCES
     exclude = cfg.get("trace_exclude") or DEFAULT_EXCLUDE
     found = set()
     for pat in patterns:
-        full = os.path.join(root, pat.replace("{feature}", feature))
+        full = os.path.join(root, expand(pat, root, feature))
         for path in glob.glob(full, recursive=True):
             if not os.path.isfile(path):
                 continue
@@ -196,7 +230,7 @@ def srs_owner(root, feature, cfg=None):
 
 
 def ba_snapshot_files(root, feature):
-    base = os.path.join(root, "docs", feature, "srs", "ba")
+    base = os.path.join(root, ba_docs_dir(root), feature, "srs", "ba")
     if not os.path.isdir(base):
         return []
     return sorted(f for f in os.listdir(base) if not f.startswith("."))
@@ -211,7 +245,7 @@ def plan_ref(root, feature):
 
 
 def review_verdict(root, feature, cfg):
-    path = os.path.join(root, (cfg.get("srs_review_path") or DEFAULT_REVIEW).replace("{feature}", feature))
+    path = os.path.join(root, expand(cfg.get("srs_review_path") or DEFAULT_REVIEW, root, feature))
     if not os.path.exists(path):
         return None, path
     m = VERDICT_RE.search(open(path, encoding="utf-8").read())
@@ -307,7 +341,7 @@ def cmd_lock(root, args):
         if version in ("", "-"):
             problems.append("SRS của BA: spec chưa ghi `srs_version` (version SRS đã chốt trên Confluence/Jira)")
         if not ba_snapshot_files(root, f):
-            problems.append(f"SRS của BA: chưa có bản chụp trong docs/{f}/srs/ba/ (chạy /sdlc-srs-import)")
+            problems.append(f"SRS của BA: chưa có bản chụp trong {ba_docs_dir(root)}/{f}/srs/ba/ (chạy /sdlc-srs-import)")
     tier = feature_tier(root, f, cfg)
     if problems and not args.override:
         print("[err] Chưa chốt được:")
@@ -402,6 +436,8 @@ def cmd_allow_close(root, args):
 
 
 def main(argv=None):
+    import argparse
+
     ap = argparse.ArgumentParser(prog="sdlc_trace", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", help="gốc repo (mặc định: tự tìm)")
@@ -426,9 +462,13 @@ def main(argv=None):
     ac.add_argument("--by", required=True)
     args = ap.parse_args(argv)
     root = find_root(args.root)
-    return {"status": cmd_status, "sources": cmd_sources, "check": cmd_check, "lock": cmd_lock,
-            "unlock": cmd_unlock, "approve-plan": cmd_approve_plan,
-            "allow-close": cmd_allow_close}[args.cmd](root, args)
+    command = {"status": cmd_status, "sources": cmd_sources, "check": cmd_check, "lock": cmd_lock,
+               "unlock": cmd_unlock, "approve-plan": cmd_approve_plan, "allow-close": cmd_allow_close}[args.cmd]
+    try:
+        return command(root, args)
+    except BadDocsDir as exc:
+        print(f"[err] {exc}")
+        return 2
 
 
 if __name__ == "__main__":

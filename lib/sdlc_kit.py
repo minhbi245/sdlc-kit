@@ -2,7 +2,8 @@
 """sdlc-kit — installer for an AI-native SDLC harness (Anthropic playbook) that layers on BA-Kit and AgentKit.
 
   install.sh   [--target DIR] [--dry-run] [--force] [--no-ci] [--agentkit auto|yes|no]
-               [--agentkit-docs DIR] [--jira auto|yes|no] [--jira-url URL] [--profile personal|company]
+               [--agentkit-docs DIR] [--ba-docs DIR] [--jira auto|yes|no] [--jira-url URL]
+               [--profile personal|company]
                [--local | --shared]
   uninstall.sh [--target DIR] [--dry-run]
   doctor.sh    [--target DIR]
@@ -46,7 +47,10 @@ SHARED_MEMORY = "CLAUDE.md"
 LOCAL_MEMORY = "CLAUDE.local.md"
 WORKTREE_INCLUDE = ".worktreeinclude"
 NOT_COPIED_TO_WORKTREES = ["evals/results/", ".claude/worktrees/", WORKTREE_INCLUDE]
-LOCAL_ARTIFACT_DIRS = ["intent/", "design/", "docs/", "plans/", ".sdlc/", "evals/results/", ".claude/worktrees/"]
+TRACE_BIN = os.path.join(KIT, "owned", ".sdlc", "bin")
+BA_KIT_PROJECT_DIR = ".ba-kit/"
+BA_DOCS_SUBDIRS = ("srs", "userstories", "usecases", "integration", "jira", "analysis", "design", "brainstorms")
+BA_DOCS_SHARED_DIRS = ("_intake", "_shared")
 LOCAL_TRACK_CHECK = ["intent", "design", ".sdlc", LOCAL_MEMORY, LOCAL_SETTINGS]
 OLD_TAMPER_PATTERN = (r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\bchmod\b|\bln\b|\btruncate\b)"
                       r".*(\.claude/hooks|\.claude/settings\.json|\.sdlc/)")
@@ -259,6 +263,14 @@ def find_bakit_skill(skills_dir, skill):
     return None
 
 
+def installed_bakit_skill(target, skill):
+    for _, skills_dir in skill_scopes(target):
+        name = find_bakit_skill(skills_dir, skill)
+        if name:
+            return os.path.join(skills_dir, name, "SKILL.md")
+    return None
+
+
 def detect_bakit(target):
     commands, scopes = {}, []
     for scope, skills_dir in skill_scopes(target):
@@ -306,6 +318,48 @@ def agentkit_pref_value(prefs, key):
         return "false" if prefs.get("privacyBlock") is False else "true"
     paths = prefs.get("paths") if isinstance(prefs.get("paths"), dict) else {}
     return str(paths.get(key.split(".", 1)[1]) or AGENTKIT_PATH_DEFAULTS[key])
+
+
+def kit_trace():
+    sys.dont_write_bytecode = True
+    if TRACE_BIN not in sys.path:
+        sys.path.insert(0, TRACE_BIN)
+    import sdlc_trace
+    return sdlc_trace
+
+
+def ba_docs_dir(target):
+    return kit_trace().ba_docs_dir(target)
+
+
+def ba_docs_configured(target):
+    return any(kit_trace().DOCS_DIR_LINE.match(line)
+               for line in read_text(os.path.join(target, kit_trace().BA_KIT_CONFIG)).splitlines())
+
+
+def ba_docs_content(target, docs):
+    base = os.path.join(target, docs)
+    try:
+        names = sorted(os.listdir(base))
+    except OSError:
+        return []
+    found = []
+    for name in names:
+        full = os.path.join(base, name)
+        if name in BA_DOCS_SHARED_DIRS or name in BAKIT_DOCS_ROOT_FILES:
+            found.append(f"{docs}/{name}")
+        elif os.path.isdir(full) and any(os.path.isdir(os.path.join(full, sub)) for sub in BA_DOCS_SUBDIRS):
+            found.append(f"{docs}/{name}/")
+    return found
+
+
+def placeholder_docs(entry):
+    return "{docs}/" + entry[len("docs/"):] if entry.startswith("docs/") else entry
+
+
+def literal_docs_sources(cfg):
+    entries = list(cfg.get("trace_sources") or []) + [cfg.get("srs_review_path") or ""]
+    return [e for e in entries if e.startswith("docs/")]
 
 
 def agentkit_yaml(key, value):
@@ -466,6 +520,7 @@ class Kit:
         self.local = local
         self.no_ci = no_ci or local
         self.fragment = load_json(os.path.join(KIT, "settings.fragment.json"), {})
+        self.ba_docs_override = None
 
     @property
     def settings_rel(self):
@@ -477,6 +532,40 @@ class Kit:
 
     def p(self, rel):
         return os.path.join(self.target, rel)
+
+    @property
+    def ba_docs(self):
+        return self.ba_docs_override or ba_docs_dir(self.target)
+
+    def local_artifact_dirs(self):
+        ba_kit = [BA_KIT_PROJECT_DIR] if self.ba_docs_override or ba_docs_configured(self.target) else []
+        return ["intent/", "design/", self.ba_docs + "/", "plans/", ".sdlc/", "evals/results/", ".claude/worktrees/"] + ba_kit
+
+    def set_ba_docs(self, docs):
+        if docs is None:
+            return True
+        trace = kit_trace()
+        docs = docs.strip()
+        if not trace.valid_docs_dir(docs):
+            say("err", f"--ba-docs {docs!r} không hợp lệ: cần đường dẫn tương đối, không có `..`, "
+                       "không có `/` ở đầu hay cuối.")
+            return False
+        current = self.ba_docs
+        if docs == current and ba_docs_configured(self.target):
+            say("skip", f"Tài liệu BA: {docs}/ (đã đúng)")
+            return True
+        existing = ba_docs_content(self.target, current) if docs != current else []
+        if existing:
+            say("err", f"{current}/ đang có tài liệu BA ({', '.join(existing[:5])}{', …' if len(existing) > 5 else ''}); "
+                       "bản này chưa tự chuyển tài liệu sang thư mục mới. Không đổi gì.")
+            return False
+        rel = trace.BA_KIT_CONFIG
+        lines = [line for line in read_text(self.p(rel)).splitlines() if not trace.DOCS_DIR_LINE.match(line)]
+        self.write_text(rel, "\n".join(lines + [f"docs_dir={docs}"]) + "\n")
+        self.ba_docs_override = docs
+        if not self.dry:
+            say("ok", f"{rel}: docs_dir={docs} (tài liệu BA-Kit và sdlc-kit ghi vào {docs}/)")
+        return True
 
     def kit_files(self, kind):
         for rel in walk(os.path.join(KIT, kind)):
@@ -569,7 +658,7 @@ class Kit:
         with open(os.path.join(KIT, "claude-md-block.md"), encoding="utf-8") as fh:
             rules = fh.read().strip()
         if self.local:
-            rules += ("\n- Kit cài `--local`: file của kit (`intent/`, `docs/`, `design/`, `plans/`, `.sdlc/`, "
+            rules += (f"\n- Kit cài `--local`: file của kit (`intent/`, `{self.ba_docs}/`, `design/`, `plans/`, `.sdlc/`, "
                       "`CLAUDE.local.md`…) chỉ nằm trên máy này. Không đề xuất commit chúng, không dùng `git add -f`; "
                       "chỉ commit code của repo.")
         block = f"{BLOCK_START}\n<!-- sdlc-kit {VERSION}: phần này do bộ cài quản lý, sửa ở ngoài marker -->\n{rules}\n{BLOCK_END}"
@@ -644,9 +733,10 @@ class Kit:
         say("ok", f"{rel} (gỡ hook sdlc-kit)")
 
     def exclude_lines(self):
-        lines = list(LOCAL_ARTIFACT_DIRS) + [LOCAL_MEMORY, LOCAL_SETTINGS]
+        artifact_dirs = self.local_artifact_dirs()
+        lines = artifact_dirs + [LOCAL_MEMORY, LOCAL_SETTINGS]
         for kind in ("owned", "seed"):
-            lines += [rel for rel in self.kit_files(kind) if not rel.startswith(tuple(LOCAL_ARTIFACT_DIRS))]
+            lines += [rel for rel in self.kit_files(kind) if not rel.startswith(tuple(artifact_dirs))]
         lines += [rel for rel in (".mcp.json", ".agentkit/", WORKTREE_INCLUDE)
                   if not git_tracked_paths(self.target, [rel])]
         return ["/" + rel for rel in dict.fromkeys(lines)]
@@ -740,18 +830,24 @@ class Kit:
             say("err", f"{rel} không hợp lệ ({exc}); bỏ qua bổ sung cấu hình.")
             return
         seed = load_json(os.path.join(KIT, "seed", ".sdlc", "config.json"), {})
+        literal = literal_docs_sources(data)
+        if literal:
+            data["trace_sources"] = [placeholder_docs(x) for x in data.get("trace_sources") or []]
+            if "srs_review_path" in data:
+                data["srs_review_path"] = placeholder_docs(data["srs_review_path"])
         added = [k for k in seed if k not in data]
         for k in added:
             data[k] = seed[k]
         new_sources = [x for x in seed.get("trace_sources", []) if x not in data.get("trace_sources", [])]
         if new_sources and "trace_sources" not in added:
             data["trace_sources"] = data.get("trace_sources", []) + new_sources
-        if not added and not new_sources:
+        if not added and not new_sources and not literal:
             return
         self.backup(rel)
         self.write_text(rel, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         parts = ([f"khóa mới: {', '.join(added)}"] if added else []) + \
-                ([f"nguồn chốt mới: {', '.join(new_sources)}"] if new_sources and "trace_sources" not in added else [])
+                ([f"nguồn chốt mới: {', '.join(new_sources)}"] if new_sources and "trace_sources" not in added else []) + \
+                ([f"docs/ trong {len(literal)} nguồn chốt thành {{docs}}/"] if literal else [])
         say("ok", f"{rel}: bổ sung {'; '.join(parts)} (giá trị cũ giữ nguyên)")
 
     def set_profile(self, profile):
@@ -979,9 +1075,29 @@ def doctor(target):
     except ValueError:
         profile = "?"
     say("info", f"Profile: {profile}")
-    if os.path.exists(script):
+    try:
+        ba_docs = ba_docs_dir(target)
+    except ValueError as exc:
+        check(False, "", f"{exc}: hook chặn mọi thao tác sửa file cho tới khi sửa .ba-kit/config")
+        ba_docs = None
+    if ba_docs:
+        configured = ba_docs_configured(target)
+        say("info", f"Tài liệu BA: {ba_docs}/" + (" (docs_dir trong .ba-kit/config)" if configured else " (mặc định)"))
+        try:
+            literal = literal_docs_sources(load_json(os.path.join(target, ".sdlc", "config.json"), {}))
+        except ValueError:
+            literal = []
+        check(ba_docs == "docs" or not literal, "Nguồn chốt trong .sdlc/config.json theo thư mục tài liệu BA",
+              f".sdlc/config.json còn ghi cứng docs/ ({', '.join(literal[:3])}) trong khi tài liệu BA ở {ba_docs}/: "
+              "chạy lại install.sh để đổi thành {docs}/", "warn")
+        if ba_docs != "docs":
+            skill = installed_bakit_skill(target, "srs")
+            check(not skill or "20-docs-root" in read_text(skill), "BA-Kit đã cài hiểu docs_dir",
+                  f"BA-Kit đã cài ({skill}) chưa đọc docs_dir: skill BA-Kit sẽ vẫn ghi vào docs/. "
+                  "Cài lại BA-Kit bản mới.", "warn")
+    if os.path.exists(script) and ba_docs:
         code, _ = run_guard(target, "pre-edit", {"tool_name": "Edit", "tool_input": {
-            "file_path": "docs/zz-doctor/srs/ba/v1.md", "old_string": "a", "new_string": "b"}})
+            "file_path": f"{ba_docs}/zz-doctor/srs/ba/v1.md", "old_string": "a", "new_string": "b"}})
         check(code == 2, "self-test: bản chụp SRS của BA không sửa được", f"self-test LỖI: sửa bản chụp SRS không bị chặn (exit {code})")
     if profile == "company":
         code, _ = run_guard(target, "pre-mcp", {"tool_name": "mcp__atlassian__editJiraIssue", "tool_input": {}})
@@ -1002,7 +1118,9 @@ def doctor(target):
             say("info", "BA-Kit chỉ có ở scope user: đồng nghiệp, CI và cloud thread không có lệnh BA-Kit.")
         if agentkit_present(ak):
             docs = agentkit_docs_path(target)
-            if docs and docs.strip("/") != "docs":
+            if ba_docs and ba_docs != "docs":
+                say("ok", f"BA-Kit ghi vào {ba_docs}/, tách khỏi docs/ của AgentKit")
+            elif docs and docs.strip("/") != "docs":
                 say("ok", f"AgentKit ghi docs vào {docs}, tách khỏi docs/ của BA-Kit")
             else:
                 say("info", shared_docs_note(repo_docs_files(target)))
@@ -1036,6 +1154,13 @@ def cmd_install(args):
                  if local else
                  f"Chế độ: shared, theo {source} (commit file kit để dùng chung; giữ riêng bằng --local)"))
     kit.preflight()
+    try:
+        kit.ba_docs
+    except ValueError as exc:
+        say("err", f"{exc}. Sửa .ba-kit/config rồi chạy lại.")
+        return 1
+    if not kit.set_ba_docs(args.ba_docs):
+        return 1
     files = kit.install_owned()
     kit.install_seed()
     kit.install_claude_md()
@@ -1144,6 +1269,9 @@ def main(argv=None):
             sp.add_argument("--agentkit", choices=["auto", "yes", "no"], default="auto")
             sp.add_argument("--agentkit-docs", metavar="DIR",
                             help="đặt paths.docs của AgentKit (vd docs/_engineering) để không trùng docs/ của BA-Kit")
+            sp.add_argument("--ba-docs", metavar="DIR",
+                            help="thư mục tài liệu BA-Kit của repo này (ghi docs_dir vào .ba-kit/config; mặc định docs), "
+                                 "vd requirements để tách khỏi docs/ của repo")
             sp.add_argument("--jira", choices=["auto", "yes", "no"], default="auto",
                             help="thêm Atlassian MCP vào .mcp.json (auto: khi thấy BA-Kit)")
             sp.add_argument("--jira-url", default=ATLASSIAN_DEFAULT_URL)
