@@ -21,6 +21,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -314,14 +315,26 @@ def agentkit_yaml(key, value):
 
 
 def agentkit_docs_path(target):
-    path = os.path.join(target, ".agentkit", "config.yaml")
-    try:
-        text = open(path, encoding="utf-8").read()
-    except OSError:
-        return None
-    import re as _re
-    m = _re.search(r"^\s*docs:\s*['\"]?([^'\"\s#]+)", text, _re.M)
-    return m.group(1) if m else None
+    resolved = agentkit_resolved_prefs(target)
+    if resolved is None:
+        return agentkit_docs_from_config_file(target)
+    paths = resolved.get("paths") if isinstance(resolved.get("paths"), dict) else {}
+    return paths.get("docs") or None
+
+
+def agentkit_docs_from_config_file(target):
+    in_paths = False
+    for line in read_text(os.path.join(target, AGENTKIT_PROJECT_CONFIG)).splitlines():
+        content = line.split("#", 1)[0].rstrip()
+        if not content.strip():
+            continue
+        if not content[0].isspace():
+            in_paths = content == "paths:"
+            continue
+        m = re.match(r"\s+docs:[ \t]*['\"]?([^'\"\s]+)", content) if in_paths else None
+        if m:
+            return m.group(1)
+    return None
 
 
 # ---------------------------------------------------------------- settings merge
@@ -965,8 +978,10 @@ def doctor(target):
         if agentkit_present(ak):
             docs = agentkit_docs_path(target)
             check(docs and docs.strip("/") != "docs", f"AgentKit ghi docs vào {docs}, tách khỏi docs/ của BA-Kit",
-                  "BA-Kit và AgentKit cùng dùng docs/. Nên tách: chạy lại install.sh --agentkit-docs docs/_engineering "
-                  "(hoặc `ak config prefs set paths.docs docs/_engineering --scope project`)", "warn")
+                  "BA-Kit và AgentKit cùng dùng docs/. Nên tách: chạy lại install.sh --agentkit-docs docs/_engineering, "
+                  f"hoặc tự thêm vào {AGENTKIT_PROJECT_CONFIG} (gộp với khối có sẵn):\n"
+                  + "\n".join("      " + line for line in agentkit_yaml("paths.docs", "docs/_engineering").splitlines()),
+                  "warn")
         check(atlassian_mcp_configured(target), "Atlassian MCP đã cấu hình",
               "Chưa thấy Atlassian MCP: /sdlc-intake và BA-Kit /jira cần nó (install.sh --jira yes)", "warn")
     else:
