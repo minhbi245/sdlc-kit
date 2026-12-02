@@ -5,6 +5,7 @@ status: draft        # draft | accepted | rejected — chỉ product owner đổ
 accepted_by:         # người chọn Chốt; trống khi còn draft
 owner:               # product owner
 source: []           # key Jira (PROJ-123), link issue, hoặc incident/<...>
+design: []           # link Claude Design hoặc file thiết kế, giữ nguyên phần #...; trống: không có thiết kế
 created: YYYY-MM-DD
 srs_owner:           # self = Claude + BA-Kit viết SRS | ba = BA công ty sở hữu SRS (trống: theo profile)
 tier: M              # M = chốt spec + duyệt plan một lần | L = rủi ro cao, duyệt plan riêng

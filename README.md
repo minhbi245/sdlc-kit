@@ -1,4 +1,4 @@
-# sdlc-kit 0.4.0
+# sdlc-kit 0.4.1
 
 Bộ cài harness SDLC AI-native theo [The AI-Native SDLC Playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook) của Anthropic. Nó nối **BA-Kit** (phân tích nghiệp vụ) với **AgentKit** (lập plan và code) bằng một cổng duy nhất: **spec phải được người chốt trước khi plan và code**.
 
@@ -123,10 +123,10 @@ Cài lại hoặc nâng cấp: chạy lại `install.sh` (idempotent; file kit b
 Mỗi tính năng có **một slug** dùng chung: `intent/<feature>/`, `{docs}/<feature>/` (BA-Kit), `design/<feature>/`. `{docs}` là thư mục tài liệu BA: `docs_dir` trong `.ba-kit/config` của repo, mặc định `docs` (xem mục lưu ý `docs/`).
 
 1. **Jira** — `/sdlc-intake "project = SHOP AND sprint in openSprints() AND statusCategory != Done"`
-   Đọc ticket qua Atlassian MCP (không ghi), loại ticket xong/trùng/đã xử lý, phân loại *sẵn sàng / cần làm rõ / ngoài phạm vi*, gom theo epic thành tính năng, ghi báo cáo `{docs}/_intake/…`. Với tính năng bạn chọn: `{docs}/<feature>/jira/snapshot.md` và `intent/<feature>/intent.md` (`source: [SHOP-12, SHOP-15]`).
+   Đọc ticket qua Atlassian MCP (không ghi), loại ticket xong/trùng/đã xử lý, phân loại *sẵn sàng / cần làm rõ / ngoài phạm vi*, gom theo epic thành tính năng, ghi báo cáo `{docs}/_intake/…`. Với tính năng bạn chọn: `{docs}/<feature>/jira/snapshot.md` và `intent/<feature>/intent.md` (`source: [SHOP-12, SHOP-15]`; link Claude Design của ticket vào `design: [...]`).
 2. **Product owner** chốt intent: `/sdlc-intent` hỏi bằng hộp lựa chọn (Chốt / Sửa tiếp), chọn Chốt thì Claude đổi sang `status: accepted` và ghi `accepted_by:` là người chọn.
 3. **Làm rõ** — BA-Kit `/brainstorm`, `/meet` cho các câu hỏi mở.
-4. **Claude Design** — trong Claude Design: Export → *Handoff to Claude Code* → Copy command (hoặc tải ZIP). Trong Claude Code: `/sdlc-design-import <feature>` rồi dán lệnh/đường dẫn. Bundle vào `design/<feature>/handoff/`, inventory (màn hình, trạng thái, trường, nội dung chữ, component, token) vào `{docs}/<feature>/design/design-inventory.md`. **Không code ở bước này.**
+4. **Claude Design** — làm khi `design:` trong intent có link. Trong Claude Design: Export → *Handoff to Claude Code* → Copy command (hoặc tải ZIP). Trong Claude Code: `/sdlc-design-import <feature>` rồi dán lệnh/đường dẫn. Bundle vào `design/<feature>/handoff/`, inventory (màn hình, trạng thái, trường, nội dung chữ, component, token) vào `{docs}/<feature>/design/design-inventory.md`. **Không code ở bước này.**
 5. **SRS** — BA-Kit `/srs <feature>` (đầu vào: intent, snapshot, inventory) → `/user-flow` → `/userstory` → `/ac`; thêm `/erd`, `/sequence`, `/api-map` khi cần.
 6. **Phân tích SRS** — `/sdlc-srs-review <feature>`: chạy `/gap` của BA-Kit, gọi subagent độc lập, kiểm tra đầy đủ / nhất quán / thiết kế / mơ hồ / kiểm chứng / luồng lỗi / dữ liệu / NFR / policy, lập ma trận *Jira → FR → US/AC → màn hình → test*, ghi `{docs}/<feature>/srs/<feature>-srs-review.md` với `Verdict:`. BLOCKED thì sửa bằng lệnh BA-Kit được gợi ý rồi chạy lại.
 7. **Spec** — `/sdlc-spec <feature>`: spec kỹ thuật trỏ tới FR/US/AC/SCR (không chép SRS), thêm thiết kế kỹ thuật, dữ liệu/API, kiểm chứng, rollback; kiểm policy.
@@ -158,7 +158,7 @@ Lệnh chép mỗi mục thành một bản ghi `proposed`, bỏ qua mục đã 
 
 ## Chạy bằng sdlc-pilot
 sdlc-pilot (control plane chạy trên máy, repo riêng) chạy các skill này bằng `claude -p` và đọc trạng thái qua sdlc-kit thay vì tự đọc file:
-- `.sdlc/bin/sdlc_trace.py status --json`: mỗi tính năng có `tier`, `srs_owner`, `intent` (`status`, `accepted_by`), `srs_review` (`verdict`, `path`), `spec`, `lock` (`state`, `sha256` của `spec.lock.json`, `locked_by`, `locked_at`, `changed`, `added`, `removed`), `plan` (`plan_ref`, `plan_approved`), `source` (key Jira), `docs_dir`, `sources`.
+- `.sdlc/bin/sdlc_trace.py status --json`: mỗi tính năng có `tier`, `srs_owner`, `intent` (`status`, `accepted_by`), `srs_review` (`verdict`, `path`), `spec`, `lock` (`state`, `sha256` của `spec.lock.json`, `locked_by`, `locked_at`, `changed`, `added`, `removed`), `plan` (`plan_ref`, `plan_approved`), `source` (key Jira), `design` (`links` trong `design:` của intent, `handoff` là đã có `design/<feature>/handoff/`, `inventory` là đường dẫn design inventory hoặc `null`), `docs_dir`, `sources`.
 - `.sdlc/bin/sdlc_trace.py check --json [<feature>]`: trạng thái khóa từng tính năng, exit code như bản chữ. Lỗi cấu hình (`docs_dir` hỏng) in `{"error": ...}` và exit 2.
 - Skill không cần chế độ riêng: pilot truyền `--json-schema` (`status: done | needs_decision`, `question`, `options`, `recommended`, `kind`, `summary`) và một câu dặn headless qua `--append-system-prompt`; chỗ nào skill định hỏi người thì kết thúc lượt bằng `needs_decision`. Chốt spec, duyệt plan và kích hoạt bài học vẫn là việc của người.
 

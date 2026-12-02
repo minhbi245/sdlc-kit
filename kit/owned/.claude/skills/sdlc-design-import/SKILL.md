@@ -13,6 +13,7 @@ Lệnh "Handoff to Claude Code" của Claude Design thường mặc định đ�
 - Lệnh/URL handoff người dùng dán từ Claude Design (Export → Handoff to Claude Code → Copy command).
 - File ZIP hoặc thư mục đã xuất (Export → ZIP / folder / standalone HTML).
 - Link chia sẻ Claude Design: nếu không có tool nào trong phiên đọc được link đó, nói rõ và xin người dùng tải ZIP về `design/<feature>/`.
+- Không có đầu vào nào ở trên: dùng các link trong `design:` của `intent/<feature>/intent.md`.
 
 Nếu chưa biết tính năng: hỏi slug (trùng với `intent/<feature>/` và `{docs}/<feature>/`).
 

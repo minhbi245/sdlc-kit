@@ -35,7 +35,7 @@ Không chắc S hay M: chọn M. Không chắc M hay L: chọn L.
 | Chưa có gì | `/sdlc-intent` (hoặc `/sdlc-intake` nếu có Jira) | — |
 | intent draft | — | Người dùng đổi `accepted` |
 | Còn câu hỏi mở | BA-Kit `/brainstorm`, `/meet` | — |
-| Có thiết kế Claude Design | `/sdlc-design-import <slug>` | — |
+| `design:` trong intent có link, chưa có design inventory | `/sdlc-design-import <slug>` | — |
 | Chưa có SRS / thiếu AC | BA-Kit `/srs` → `/user-flow` → `/userstory` → `/ac` | Người dùng xác nhận AC |
 | Chưa review | `/sdlc-srs-review <slug>` (chế độ review) | — |
 | BLOCKED | Lệnh BA-Kit ghi trong review → review lại | — |
@@ -45,7 +45,7 @@ Không chắc S hay M: chọn M. Không chắc M hay L: chọn L.
 |---|---|---|
 | Có ticket | `/sdlc-intake <KEY hoặc JQL>` (tìm SRS + version đã chốt, phần việc của mình) | Người dùng xác nhận intent `accepted` (PO/BA đã duyệt trên Jira) |
 | Chưa có bản chụp SRS | `/sdlc-srs-import <slug>` | — |
-| Có thiết kế Claude Design | `/sdlc-design-import <slug>` | — |
+| `design:` trong intent có link, chưa có design inventory | `/sdlc-design-import <slug>` | — |
 | Chưa readiness review | `/sdlc-srs-review <slug>` (chế độ readiness; dùng BA-Kit `/gap`, `/user-flow`, `/erd`, `/api-map`, `/test-cases` để phân tích, `/srs` chỉ để chuẩn hóa) | — |
 | BLOCKED vì câu hỏi | Đăng comment từ `analysis/questions-for-ba.md` (người dùng duyệt nội dung) → chờ BA | **BA** trả lời hoặc ra version mới |
 | BA ra version SRS mới | `/sdlc-srs-import <slug>` → readiness review lại | — |
