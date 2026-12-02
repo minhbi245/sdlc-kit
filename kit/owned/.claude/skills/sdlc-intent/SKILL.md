@@ -19,7 +19,7 @@ Mục tiêu: một `intent.md` ngắn, đúng, mà product owner có thể sửa
    ```
    git add intent/<feature>/intent.md && git commit -m "intent: <feature>"   # bỏ dòng này khi kit cài --local
    ```
-   Rồi hỏi người dùng bằng hộp lựa chọn (AskUserQuestion) intent đã chốt chưa: **Chốt** / **Sửa tiếp**. Chọn Chốt thì Claude đổi `status: accepted` trong intent.md; chọn Sửa tiếp thì để `draft` và nhận góp ý. Không tự đổi khi người dùng chưa chọn. Sau đó gợi ý `/sdlc-flow <feature>` để biết bước tiếp theo (thường là BA-Kit `/brainstorm` hoặc `/srs`).
+   Rồi hỏi người dùng bằng hộp lựa chọn (AskUserQuestion) intent đã chốt chưa: **Chốt** / **Sửa tiếp**. Chọn Chốt thì Claude đổi `status: accepted` và ghi `accepted_by:` là tên người chọn (tên người dùng nêu trong câu trả lời; không có thì lấy `git config user.name`) trong intent.md; chọn Sửa tiếp thì để `draft` và nhận góp ý. Không tự đổi khi người dùng chưa chọn. Sau đó gợi ý `/sdlc-flow <feature>` để biết bước tiếp theo (thường là BA-Kit `/brainstorm` hoặc `/srs`).
 
 ## Chất lượng
 - Mỗi mục 2–6 dòng. Cả file dưới 1 trang.

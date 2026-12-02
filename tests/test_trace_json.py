@@ -52,7 +52,7 @@ def add_feature(repo, f, docs="docs", intent_status="draft", accepted_by="", sou
     intent = (template("intent.md").replace("id: feature-slug", f"id: {f}").replace("status: draft", f"status: {intent_status}")
               .replace("source: []", f"source: {source}").replace("tier: M ", f"tier: {tier} "))
     if accepted_by:
-        intent = intent.replace("\n---\n", f"\naccepted_by: {accepted_by}\n---\n", 1)
+        intent = intent.replace("accepted_by: ", f"accepted_by: {accepted_by} ", 1)
     write(repo, f"intent/{f}/intent.md", intent)
     write(repo, f"intent/{f}/spec.md", template("spec.md").replace("tier: M ", f"tier: {tier} "))
     write(repo, f"{docs}/{f}/srs/{f}-spec.md", f"# SRS {f}\nFR-01\n")
