@@ -48,6 +48,7 @@ DEFAULT_REVIEW = "{docs}/{feature}/srs/{feature}-srs-review.md"
 BA_KIT_CONFIG = ".ba-kit/config"
 DEFAULT_DOCS_DIR = "docs"
 DOCS_DIR_LINE = re.compile(r"^\s*docs_dir\s*=\s*(.*?)\s*$")
+DRIVE_LETTER = re.compile(r"^[A-Za-z]:")
 VERDICT_RE = re.compile(r"^\s*(?:\*\*)?Verdict(?:\*\*)?\s*:\s*(?:\*\*)?\s*(PASS-WITH-NOTES|PASS|BLOCKED)", re.M | re.I)
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
@@ -102,7 +103,8 @@ class BadDocsDir(ValueError):
 
 def valid_docs_dir(value):
     parts = value.split("/")
-    return bool(value) and "\\" not in value and all(part not in ("", ".", "..") for part in parts)
+    return (bool(value) and "\\" not in value and not value.startswith("~") and not DRIVE_LETTER.match(value)
+            and all(part not in ("", ".", "..") for part in parts))
 
 
 def ba_docs_dir(root):

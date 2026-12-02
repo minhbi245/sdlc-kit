@@ -187,7 +187,7 @@ with tempfile.TemporaryDirectory() as tmp:
     print("-- docs_dir sai: chặn ghi, báo lỗi, không lặng lẽ dùng docs")
     bad = new_repo("bad")
     r = install(bad)
-    for value in ("../x", "/abs", "req/", "a/../b", ""):
+    for value in ("../x", "/abs", "req/", "a/../b", "", "~/x", "C:/x", "a\\b"):
         write(bad, ".ba-kit/config", f"docs_dir={value}\n")
         r = trace(bad, "sources", "f")
         ok(r.returncode == 2 and "[err]" in r.stdout and ".ba-kit/config" in r.stdout,
@@ -239,7 +239,8 @@ with tempfile.TemporaryDirectory() as tmp:
     for repo in (plain, req, bad, old):
         bin_dir = os.path.join(repo, ".sdlc", "bin")
         ok(not os.path.exists(os.path.join(bin_dir, "__pycache__")),
-           f"{os.path.basename(repo)}: không có bytecode trong .sdlc/bin", os.listdir(bin_dir))
+           f"{os.path.basename(repo)}: không có bytecode trong .sdlc/bin",
+           os.listdir(bin_dir) if os.path.isdir(bin_dir) else "không có .sdlc/bin")
 
 print(f"\n{'OK' if fails == 0 else f'{fails} FAIL'}")
 sys.exit(1 if fails else 0)
