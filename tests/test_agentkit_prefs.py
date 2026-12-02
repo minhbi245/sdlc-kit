@@ -92,5 +92,41 @@ with tempfile.TemporaryDirectory() as tmp:
     ok(calls == [] and "[dry] ak config prefs set" not in r.stdout, "dry-run với giá trị đã đúng: không in lệnh set",
        r.stdout[-1500:])
 
+    r, _ = install({})
+    repo = os.path.join(tmp, f"repo{count}")
+    for skill in ("ba-srs", "ba-userstory", "ba-ac"):
+        os.makedirs(os.path.join(repo, ".claude", "skills", skill))
+        open(os.path.join(repo, ".claude", "skills", skill, "SKILL.md"), "w").close()
+    def doctor(prefs, config_yaml=None, resolve_fail=False):
+        path = os.path.join(repo, ".agentkit", "config.yaml")
+        if config_yaml is None:
+            if os.path.exists(path):
+                os.remove(path)
+        else:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(config_yaml)
+        env = dict(base_env, STUB_PREFS=json.dumps(prefs), STUB_REFUSE="")
+        if resolve_fail:
+            env["STUB_RESOLVE_FAIL"] = "1"
+        return subprocess.run([os.path.join(KIT_ROOT, "doctor.sh")], cwd=repo, capture_output=True, text=True,
+                               env=env).stdout
+
+    shared_docs = "BA-Kit và AgentKit cùng dùng docs/"
+    split_docs = "AgentKit ghi docs vào docs/_engineering"
+    out = doctor({})
+    ok(shared_docs in out and "      paths:\n        docs: docs/_engineering" in out
+       and "prefs set paths.docs" not in out,
+       "doctor: gợi ý đoạn YAML, không gợi ý `ak config prefs set paths.docs`", out[-1500:])
+    out = doctor({"paths": {"docs": "docs/_engineering"}})
+    ok(split_docs in out, "doctor: đọc paths.docs từ ak config prefs resolve", out[-1500:])
+    out = doctor({"docs": {"maxLoc": 800}}, config_yaml="docs:\n  maxLoc: 800\n")
+    ok(shared_docs in out, "doctor: khối docs.maxLoc không bị đọc nhầm thành paths.docs", out[-1500:])
+    out = doctor({}, config_yaml="docs:\n  maxLoc: 800\npaths:\n  plans: plans\n", resolve_fail=True)
+    ok(shared_docs in out, "doctor, ak không resolve được: khối docs.maxLoc trong file không bị đọc nhầm", out[-1500:])
+    out = doctor({}, config_yaml="paths:\n  plans: plans\n  docs: docs/_engineering  # tách khỏi BA-Kit\n",
+                 resolve_fail=True)
+    ok(split_docs in out, "doctor, ak không resolve được: đọc paths.docs trong khối paths của file", out[-1500:])
+
 print(f"\n{'OK' if fails == 0 else f'{fails} FAIL'}")
 sys.exit(1 if fails else 0)
