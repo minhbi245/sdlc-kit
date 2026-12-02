@@ -1,5 +1,5 @@
 ---
-id: feature-slug         # trùng tên thư mục intent/<feature>/ và docs/<feature>/ (BA-Kit)
+id: feature-slug         # trùng tên thư mục intent/<feature>/ và {docs}/<feature>/ (BA-Kit)
 title:
 status: draft        # draft | accepted | rejected — chỉ product owner đổi sang accepted
 owner:               # product owner

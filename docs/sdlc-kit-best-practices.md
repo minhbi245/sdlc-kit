@@ -10,7 +10,7 @@ Diagram có nguồn Mermaid trong [`diagrams/`](diagrams/); cách vẽ lại ở
 
 - **BA-Kit** viết và phân tích yêu cầu (`/srs`, `/gap`, `/ac`, `/doc-drift`).
 - **AgentKit** lập plan, code, test, review, ship (`/ak-plan`, `/ak-cook`, `/ak-test`, `/ak-code-review`, `/ak-ship`, `ak-atoz`).
-- **sdlc-kit** nối hai kit bằng artifact trong repo (`intent/`, `docs/<f>/`), cổng hook và các bước người duyệt. Ba việc chỉ người quyết: `sdlc_trace.py lock`, `approve-plan`, `allow-close` (và `unlock`). Claude chạy chúng chỉ khi người chọn đồng ý; hook hiện hộp xác nhận để người bấm cho phép, và chặn khi chế độ quyền không hiện được hộp thoại hoặc lệnh bị nối thêm.
+- **sdlc-kit** nối hai kit bằng artifact trong repo (`intent/`, `{docs}/<f>/`, trong đó `{docs}` là `docs_dir` của `.ba-kit/config`, mặc định `docs`), cổng hook và các bước người duyệt. Ba việc chỉ người quyết: `sdlc_trace.py lock`, `approve-plan`, `allow-close` (và `unlock`). Claude chạy chúng chỉ khi người chọn đồng ý; hook hiện hộp xác nhận để người bấm cho phép, và chặn khi chế độ quyền không hiện được hộp thoại hoặc lệnh bị nối thêm.
 
 Nguyên tắc xuyên suốt: Claude chuẩn bị, người chốt. Mọi thứ đi ra ngoài (comment Jira, transition, GitHub issue, push) đều qua người duyệt.
 
@@ -23,6 +23,7 @@ Nguyên tắc xuyên suốt: Claude chuẩn bị, người chốt. Mọi thứ �
 | Repo công ty hoặc chưa muốn đẩy spec lên git: `--local`. Đặt mặc định cho mọi repo trong `~/.config/sdlc-kit/config.json` (`{"default_mode": "local"}`) | Dùng `git add -f` cho file kit ở chế độ local (hook chặn; doctor báo lỗi) |
 | Profile `company` khi BA sở hữu SRS trên Confluence; `personal` khi Claude cùng BA-Kit viết SRS | Để profile `personal` ở repo công ty: Claude sẽ được phép viết SRS thay BA |
 | Chạy `doctor.sh` sau khi cài, sau khi nâng kit, và khi hook có vẻ không chạy | Dời AgentKit bằng `--agentkit-docs` khi `docs/` đã có tài liệu của repo: các file đó bị bỏ lại; dùng chung `docs/` được vì tên file hai kit không trùng |
+| Repo có `docs/` là tài liệu của repo (nhất là cài `--local`): đặt tài liệu BA riêng bằng `install.sh --ba-docs requirements` khi repo chưa có tài liệu BA, sau khi đã cài BA-Kit và sdlc-kit bản đọc `docs_dir` | Đặt `docs_dir` khi một trong hai kit còn bản cũ: hai kit ghi vào hai nơi (`doctor.sh` cảnh báo) |
 
 Ở chế độ local, worktree chỉ tạo qua Claude Code (`claude --worktree`, subagent `isolation: worktree`, phiên song song của app desktop). `git worktree add` không chép file kit qua `.worktreeinclude`, nên mất cổng, lock và intent.
 
@@ -57,8 +58,8 @@ Dùng khi spec đã chốt và muốn agent tự chạy tới PR với một l�
 
 ### Phân tích và hỏi BA
 
-- Chụp SRS đúng version BA đã chốt (`/sdlc-srs-import`); bản chụp trong `docs/<f>/srs/ba/` chỉ thêm, không sửa. BA ra version mới thì import thêm bản mới.
-- `/sdlc-srs-review` chế độ readiness so SRS với description ticket, thiết kế và code hiện có, rồi ghi `docs/<f>/analysis/questions-for-ba.md`. Mỗi câu hỏi trích đúng mục SRS và version, nêu lý do, đưa 2 đến 3 phương án, đánh dấu câu nào chặn việc code.
+- Chụp SRS đúng version BA đã chốt (`/sdlc-srs-import`); bản chụp trong `{docs}/<f>/srs/ba/` chỉ thêm, không sửa. BA ra version mới thì import thêm bản mới.
+- `/sdlc-srs-review` chế độ readiness so SRS với description ticket, thiết kế và code hiện có, rồi ghi `{docs}/<f>/analysis/questions-for-ba.md`. Mỗi câu hỏi trích đúng mục SRS và version, nêu lý do, đưa 2 đến 3 phương án, đánh dấu câu nào chặn việc code.
 - **Tag BA đúng người.** Comment đăng dạng HTML, mở đầu bằng mention. `accountId` lấy từ `ba_contact` trong `.sdlc/config.json`, rồi từ tác giả comment chốt SRS, cuối cùng mới tra theo tên và hỏi người xác nhận. Tra theo tên có thể ra nhiều người (ví dụ "Peter Huynh" ra cả "Dennis Huynh"), nên điền sẵn `ba_contact` cho mỗi repo:
 
   ```json

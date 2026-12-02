@@ -50,7 +50,7 @@ NOT_COPIED_TO_WORKTREES = ["evals/results/", ".claude/worktrees/", WORKTREE_INCL
 TRACE_BIN = os.path.join(KIT, "owned", ".sdlc", "bin")
 BA_KIT_PROJECT_DIR = ".ba-kit/"
 BA_DOCS_SUBDIRS = ("srs", "userstories", "usecases", "integration", "jira", "analysis", "design", "brainstorms")
-BA_DOCS_SHARED_DIRS = ("_intake", "_shared")
+BA_DOCS_SHARED_DIRS = ("_intake", "_shared", "_bugs")
 LOCAL_TRACK_CHECK = ["intent", "design", ".sdlc", LOCAL_MEMORY, LOCAL_SETTINGS]
 OLD_TAMPER_PATTERN = (r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\bchmod\b|\bln\b|\btruncate\b)"
                       r".*(\.claude/hooks|\.claude/settings\.json|\.sdlc/)")
