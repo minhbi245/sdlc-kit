@@ -9,9 +9,9 @@ Nguồn của một tính năng <feature> (cấu hình bằng `trace_sources` tr
 {docs} là thư mục tài liệu BA: `docs_dir` trong .ba-kit/config của repo, mặc định docs.
 
 Lệnh:
-  sdlc_trace.py status                         bảng trạng thái mọi tính năng
+  sdlc_trace.py status [--json]                bảng trạng thái mọi tính năng (--json: cho sdlc-pilot và script)
   sdlc_trace.py sources <feature>              liệt kê file nguồn sẽ được chốt
-  sdlc_trace.py check [<feature>]              0 = đã chốt và khớp, 1 = drift, 2 = chưa chốt
+  sdlc_trace.py check [--json] [<feature>]     0 = đã chốt và khớp, 1 = drift, 2 = chưa chốt
   sdlc_trace.py lock <feature> --by "Tên"      CHỈ NGƯỜI chạy (hook chặn Claude): chốt spec
   sdlc_trace.py unlock <feature> --by "Tên" --reason "CR-12 ..."   mở khóa để sửa (sau /cr)
   sdlc_trace.py approve-plan <feature> --by "Tên"   CHỈ NGƯỜI chạy: duyệt plan (bắt buộc với hạng L)
@@ -265,20 +265,63 @@ def now_str():
     return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def jira_keys(root, feature):
+    raw = (front_matter_value(os.path.join(root, "intent", feature, "intent.md"), "source") or "").strip("[] ")
+    keys = (item.strip().strip("'\"") for item in raw.split(","))
+    return [key for key in keys if key]
+
+
+def lock_record(root, feature, cfg=None):
+    state, det = check(root, feature, cfg)
+    lock = det.get("lock") or {}
+    return {
+        "state": state, "sha256": sha(lock_path(root, feature)) if lock else None,
+        "locked_by": lock.get("locked_by"), "locked_at": lock.get("locked_at"),
+        "changed": det.get("changed", []), "added": det.get("added", []), "removed": det.get("removed", []),
+    }
+
+
+def feature_record(root, feature, cfg):
+    intent = os.path.join(root, "intent", feature, "intent.md")
+    verdict, review = review_verdict(root, feature, cfg)
+    return {
+        "feature": feature,
+        "tier": feature_tier(root, feature, cfg),
+        "srs_owner": srs_owner(root, feature, cfg),
+        "intent": {"status": front_matter_value(intent, "status") or None,
+                   "accepted_by": front_matter_value(intent, "accepted_by") or None},
+        "srs_review": {"verdict": verdict, "path": os.path.relpath(review, root).replace(os.sep, "/")},
+        "spec": {"status": front_matter_value(os.path.join(root, "intent", feature, "spec.md"), "status") or None},
+        "lock": lock_record(root, feature, cfg),
+        "plan": {"plan_ref": plan_ref(root, feature), "plan_approved": (read_lock(root, feature) or {}).get("plan_approved")},
+        "source": jira_keys(root, feature),
+        "docs_dir": ba_docs_dir(root),
+        "sources": sources(root, feature, cfg),
+    }
+
+
+def print_json(data):
+    print(json.dumps(data, indent=2, ensure_ascii=False))
+
+
+def status_row(rec):
+    lock = rec["lock"]
+    state = lock["state"]
+    if state == "drift":
+        state = f"DRIFT ({len(lock['changed']) + len(lock['added']) + len(lock['removed'])} file)"
+    plan = "approved" if rec["plan"]["plan_approved"] else ("ref" if rec["plan"]["plan_ref"] else "-")
+    return (rec["feature"], rec["tier"], rec["srs_owner"], rec["intent"]["status"] or "-",
+            rec["srs_review"]["verdict"] or "-", rec["spec"]["status"] or "-", state, plan)
+
+
 # ---------------------------------------------------------------- commands
-def cmd_status(root, _args):
+def cmd_status(root, args):
     cfg = load_cfg(root)
-    rows = []
-    for f in features(root):
-        intent = front_matter_value(os.path.join(root, "intent", f, "intent.md"), "status") or "-"
-        spec = front_matter_value(os.path.join(root, "intent", f, "spec.md"), "status") or "-"
-        verdict, _ = review_verdict(root, f, cfg)
-        state, det = check(root, f, cfg)
-        if state == "drift":
-            state = f"DRIFT ({len(det['changed']) + len(det['added']) + len(det['removed'])} file)"
-        lk = read_lock(root, f) or {}
-        plan = "approved" if lk.get("plan_approved") else ("ref" if plan_ref(root, f) else "-")
-        rows.append((f, feature_tier(root, f, cfg), srs_owner(root, f, cfg), intent, verdict or "-", spec, state, plan))
+    records = [feature_record(root, f, cfg) for f in features(root)]
+    if args.json:
+        print_json({"features": records})
+        return 0
+    rows = [status_row(rec) for rec in records]
     if not rows:
         print("Chưa có tính năng nào trong intent/.")
         return 0
@@ -295,8 +338,16 @@ def cmd_sources(root, args):
     return 0
 
 
+def check_exit(state, named):
+    return {"locked": 0, "drift": 1, "unlocked": 2 if named else 0}[state]
+
+
 def cmd_check(root, args):
     targets = [args.feature] if args.feature else features(root)
+    if args.json:
+        rows = [dict(feature=f, **lock_record(root, f)) for f in targets]
+        print_json({"features": rows})
+        return max((check_exit(row["state"], bool(args.feature)) for row in rows), default=0)
     worst = 0
     for f in targets:
         state, det = check(root, f)
@@ -442,11 +493,13 @@ def main(argv=None):
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", help="gốc repo (mặc định: tự tìm)")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("status")
+    st = sub.add_parser("status")
+    st.add_argument("--json", action="store_true", help="in JSON cho sdlc-pilot và script")
     s = sub.add_parser("sources")
     s.add_argument("feature")
     c = sub.add_parser("check")
     c.add_argument("feature", nargs="?")
+    c.add_argument("--json", action="store_true", help="in JSON cho sdlc-pilot và script")
     lk = sub.add_parser("lock"); lk.add_argument("feature"); lk.add_argument("--by", required=True)
     lk.add_argument("--note"); lk.add_argument("--override", help="chốt dù chưa đủ điều kiện, ghi lý do")
     ap_ = sub.add_parser("approve-plan")
@@ -467,7 +520,10 @@ def main(argv=None):
     try:
         return command(root, args)
     except BadDocsDir as exc:
-        print(f"[err] {exc}")
+        if getattr(args, "json", False):
+            print_json({"error": str(exc)})
+        else:
+            print(f"[err] {exc}")
         return 2
 
 
