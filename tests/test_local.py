@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory() as tmp:
     r = run([INSTALL, "--local"], repo, env)
     ok(r.returncode == 0, "install --local chạy thành công", r.stdout[-2000:] + r.stderr[-2000:])
     ok(untracked(repo) == [], "sau khi cài, git status sạch (mọi file kit bị exclude)", untracked(repo))
-    for rel in ("intent/x/spec.md", "docs/x/srs/x-spec.md", "design/x/a.png", "plans/p/plan.md",
+    for rel in ("intent/x/spec.md", "knowledge/x.md", "docs/x/srs/x-spec.md", "design/x/a.png", "plans/p/plan.md",
                 ".sdlc/config.json", ".claude/hooks/sdlc_guard.py", ".claude/skills/sdlc-flow/SKILL.md",
                 ".claude/settings.local.json", "CLAUDE.local.md", "REVIEW.md", "LESSONS.md", "ops/bands.yaml",
                 ".worktreeinclude"):

@@ -106,7 +106,7 @@ READ_ONLY_COMMANDS = {
 }
 GIT_READ_ONLY = {"add", "blame", "cat-file", "commit", "diff", "grep", "log", "ls-files", "ls-tree", "rev-parse",
                  "show", "status"}
-TRACE_READ_ACTIONS = {"check", "status", "sources"}
+TRACE_READ_ACTIONS = {"check", "status", "sources", "knowledge-id"}
 SHELL_SEPARATORS = {";", "&&", "||", "|", "&", "(", ")"}
 HUMAN_MANUAL = ("Ask the user to run `.sdlc/bin/sdlc_trace.py lock|unlock|approve-plan <feature> --by <name>` "
                 "(or `allow-close <KEY>` for a Jira Done/Cancel) in their own terminal.")

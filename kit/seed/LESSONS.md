@@ -1,14 +1,5 @@
-# LESSONS.md — bài học sau sự cố
+# LESSONS.md — đã chuyển sang knowledge/
 
-<!-- Mục mới nhất ở trên cùng. Tạo bằng /sdlc-lesson. Mỗi mục phải kèm một eval trong evals/tasks/. -->
-
-<!--
-## YYYY-MM-DD — <tiêu đề ngắn>
-- **Chuyện gì xảy ra:** 
-- **Ảnh hưởng:** 
-- **Nguyên nhân gốc:** 
-- **Phát hiện thế nào:** (cảnh báo bands.yaml / người dùng báo / review / eval)
-- **Đã sửa:** <link PR>
-- **Phòng ngừa:** eval `evals/tasks/<id>/`; dòng CLAUDE.md (nếu lỗi lặp); luật hook (nếu bắt buộc)
-- **Link:** <kênh sự cố / issue>
--->
+<!-- Bài học giờ là bản ghi trong knowledge/ (mẫu: knowledge/_template.md), tạo bằng /sdlc-lesson với status: proposed.
+Repo có mục cũ ở file này: chạy một lần `.sdlc/bin/sdlc_trace.py lessons-import` để chép chúng thành bản ghi proposed.
+File này không còn được ghi thêm. -->

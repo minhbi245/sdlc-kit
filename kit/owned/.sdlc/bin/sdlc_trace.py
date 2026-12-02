@@ -15,6 +15,8 @@ Lệnh:
   sdlc_trace.py lock <feature> --by "Tên"      CHỈ NGƯỜI chạy (hook chặn Claude): chốt spec
   sdlc_trace.py unlock <feature> --by "Tên" --reason "CR-12 ..."   mở khóa để sửa (sau /cr)
   sdlc_trace.py approve-plan <feature> --by "Tên"   CHỈ NGƯỜI chạy: duyệt plan (bắt buộc với hạng L)
+  sdlc_trace.py knowledge-id                   in một id mới (K-<ULID>) cho bản ghi trong knowledge/
+  sdlc_trace.py lessons-import                 người chạy một lần: chép các mục LESSONS.md thành bản ghi knowledge/
 
 Hạng: M (mặc định) = chốt spec và duyệt plan trong một lần; L (spec có `risk`, hoặc `tier: L`) = chốt spec,
 rồi duyệt plan riêng. Việc nhỏ không gắn tính năng (hạng S) không đi qua cổng nào.
@@ -30,6 +32,8 @@ import json
 import os
 import re
 import sys
+import time
+import unicodedata
 
 DEFAULT_SOURCES = [
     "intent/{feature}/intent.md",
@@ -51,6 +55,17 @@ DOCS_DIR_LINE = re.compile(r"^\s*docs_dir\s*=\s*(.*?)\s*$")
 DRIVE_LETTER = re.compile(r"^[A-Za-z]:")
 VERDICT_RE = re.compile(r"^\s*(?:\*\*)?Verdict(?:\*\*)?\s*:\s*(?:\*\*)?\s*(PASS-WITH-NOTES|PASS|BLOCKED)", re.M | re.I)
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+KNOWLEDGE_DIR = "knowledge"
+LESSONS_FILE = "LESSONS.md"
+H2 = "#" * 2
+HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+LESSON_HEAD_RE = re.compile(r"^#{2} (\d{4}-\d{2}-\d{2})\s*[—-]\s*(.+?)\s*$")
+LESSON_ITEM_RE = re.compile(r"^- \*\*(.+?):\*\*\s*(.*)$")
+LESSON_LABELS = {"Chuyện gì xảy ra": "what", "Ảnh hưởng": "impact", "Nguyên nhân gốc": "cause",
+                 "Phát hiện thế nào": "detected", "Đã sửa": "fixed", "Phòng ngừa": "prevention", "Link": "link"}
+EVAL_REF_RE = re.compile(r"evals/tasks/[^\s`;,]+")
+URL_RE = re.compile(r"https?://[^\s`;,)]+")
 
 
 def find_root(start=None):
@@ -252,6 +267,61 @@ def review_verdict(root, feature, cfg):
     return (m.group(1).upper() if m else None), path
 
 
+def knowledge_id(ms=None):
+    ms = int(time.time() * 1000) if ms is None else ms
+    value = (ms << 80) | int.from_bytes(os.urandom(10), "big")
+    return "K-" + "".join(CROCKFORD[(value >> (5 * i)) & 31] for i in reversed(range(26)))
+
+
+def ascii_slug(text):
+    plain = unicodedata.normalize("NFKD", text.replace("đ", "d").replace("Đ", "D"))
+    plain = "".join(c for c in plain if not unicodedata.combining(c)).lower()
+    return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:60] or "lesson"
+
+
+def parse_lessons(text):
+    entries = []
+    for line in HTML_COMMENT_RE.sub("", text).splitlines():
+        head = LESSON_HEAD_RE.match(line)
+        item = LESSON_ITEM_RE.match(line)
+        if head:
+            entries.append({"date": head.group(1), "title": head.group(2), "items": {}, "extra": []})
+        elif entries and item:
+            key = LESSON_LABELS.get(item.group(1).strip())
+            if key:
+                entries[-1]["items"][key] = item.group(2).strip()
+            else:
+                entries[-1]["extra"].append(f"{item.group(1).strip()}: {item.group(2).strip()}")
+        elif entries and line.strip() and entries[-1]["items"]:
+            last = list(entries[-1]["items"])[-1]
+            entries[-1]["items"][last] += " " + line.strip()
+    return entries
+
+
+def lesson_record(entry):
+    get = entry["items"].get
+    check_ref = next(iter(EVAL_REF_RE.findall(get("prevention", ""))), "")
+    urls = URL_RE.findall(get("link", "")) + URL_RE.findall(get("fixed", ""))
+    created = datetime.datetime.strptime(entry["date"], "%Y-%m-%d").astimezone().isoformat(timespec="seconds")
+    problem = " ".join(filter(None, [get("what"), f"Ảnh hưởng: {get('impact')}" if get("impact") else ""]))
+    evidence = " ".join(filter(None, [
+        f"Nhập từ {LESSONS_FILE}, mục {entry['date']} — {entry['title']}; chưa ai duyệt lại sau khi nhập.",
+        f"Phát hiện: {get('detected')}." if get("detected") else "", *entry["extra"]]))
+    fields = {
+        "id": knowledge_id(), "kind": "feedback", "scope": "repo", "stage": "any",
+        "search_context": json.dumps(f"{entry['title']}. {get('what', '')}".strip()[:300], ensure_ascii=False),
+        "status": "proposed", "enforced_by": "eval" if check_ref else "knowledge",
+        "check_type": "deterministic" if check_ref else "none", "check_ref": json.dumps(check_ref),
+        "source_ref": json.dumps("; ".join(dict.fromkeys(urls)) or LESSONS_FILE, ensure_ascii=False),
+        "supersedes": '""', "created_at": json.dumps(created), "updated_at": json.dumps(now_str()),
+    }
+    sections = {"problem": problem, "correction": " ".join(filter(None, [get("fixed"), get("prevention")])),
+                "reason": get("cause", ""), "example_before": "", "example_after": "", "evidence_note": evidence}
+    head = "\n".join(f"{k}: {v}" for k, v in fields.items())
+    body = "\n".join(f"{H2} {k}\n\n{v}\n" if v else f"{H2} {k}\n" for k, v in sections.items())
+    return f"---\n{head}\n---\n\n{body}"
+
+
 def log_event(root, feature, line):
     path = os.path.join(root, "intent", feature, "lock-log.md")
     new = not os.path.exists(path)
@@ -315,6 +385,35 @@ def status_row(rec):
 
 
 # ---------------------------------------------------------------- commands
+def cmd_knowledge_id(_root, _args):
+    print(knowledge_id())
+    return 0
+
+
+def cmd_lessons_import(root, _args):
+    path = os.path.join(root, LESSONS_FILE)
+    if not os.path.exists(path):
+        print(f"[skip] Không có {LESSONS_FILE}; không có gì để nhập.")
+        return 0
+    with open(path, encoding="utf-8") as fh:
+        entries = parse_lessons(fh.read())
+    created = 0
+    for entry in entries:
+        rel = f"{KNOWLEDGE_DIR}/{entry['date']}-{ascii_slug(entry['title'])}.md"
+        target = os.path.join(root, rel)
+        if os.path.exists(target):
+            print(f"[skip] {rel} đã có (đã nhập trước đó)")
+            continue
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "x", encoding="utf-8") as fh:
+            fh.write(lesson_record(entry))
+        created += 1
+        print(f"[ok] {rel}")
+    print(f"Đã nhập {created}/{len(entries)} mục từ {LESSONS_FILE} thành bản ghi `proposed`. {LESSONS_FILE} giữ nguyên; "
+          "đọc lại từng bản ghi (scope, stage, search_context) trước khi kích hoạt.")
+    return 0
+
+
 def cmd_status(root, args):
     cfg = load_cfg(root)
     records = [feature_record(root, f, cfg) for f in features(root)]
@@ -513,10 +612,13 @@ def main(argv=None):
     ac.add_argument("--to", required=True, choices=["done", "cancel"])
     ac.add_argument("--evidence", required=True, help="link comment QA xác nhận OK hoặc quyết định Cancel")
     ac.add_argument("--by", required=True)
+    sub.add_parser("knowledge-id", help="in một id mới cho bản ghi tri thức")
+    sub.add_parser("lessons-import", help="chép các mục LESSONS.md thành bản ghi proposed trong knowledge/")
     args = ap.parse_args(argv)
     root = find_root(args.root)
     command = {"status": cmd_status, "sources": cmd_sources, "check": cmd_check, "lock": cmd_lock,
-               "unlock": cmd_unlock, "approve-plan": cmd_approve_plan, "allow-close": cmd_allow_close}[args.cmd]
+               "unlock": cmd_unlock, "approve-plan": cmd_approve_plan, "allow-close": cmd_allow_close,
+               "knowledge-id": cmd_knowledge_id, "lessons-import": cmd_lessons_import}[args.cmd]
     try:
         return command(root, args)
     except BadDocsDir as exc:

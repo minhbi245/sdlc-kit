@@ -1,6 +1,6 @@
 ---
 name: sdlc-lesson
-description: Khép vòng lặp sau sự cố, cảnh báo production, PR bị lỗi, hoặc khi Claude lặp lại cùng một lỗi - ghi LESSONS.md, tạo eval cố định, đề xuất dòng sửa cho CLAUDE.md hoặc luật hook, và tạo intent mới nếu cần sửa. Giai đoạn Maintain của playbook SDLC. Dùng khi gõ /sdlc-lesson hoặc người dùng báo "lại lỗi này", "post-mortem", "incident".
+description: Khép vòng lặp sau sự cố, cảnh báo production, PR bị lỗi, hoặc khi Claude lặp lại cùng một lỗi - ghi bản ghi tri thức `proposed` vào knowledge/, tạo eval cố định, đề xuất dòng sửa cho CLAUDE.md hoặc luật hook, và tạo intent mới nếu cần sửa. Giai đoạn Maintain của playbook SDLC. Dùng khi gõ /sdlc-lesson hoặc người dùng báo "lại lỗi này", "post-mortem", "incident".
 ---
 
 # /sdlc-lesson — giai đoạn Maintain
@@ -9,12 +9,16 @@ Mỗi sự cố hoặc lỗi lặp lại phải để lại dấu vết kiểm c
 
 ## Các bước
 1. **Thu thập**: mô tả của người dùng, link PR/issue/kênh sự cố, log hoặc kết quả chẩn đoán từ subagent `sdlc-diagnoser` nếu đến từ cảnh báo `ops/bands.yaml`.
-2. **LESSONS.md**: thêm một mục ở đầu danh sách theo mẫu trong file (ngày, chuyện gì xảy ra, nguyên nhân gốc, phát hiện thế nào, đã sửa gì, phòng ngừa). Viết ngắn, có link.
+2. **Bản ghi tri thức** trong `knowledge/` (kho bài học duy nhất; `LESSONS.md` không còn dùng):
+   - Tìm trước trong `knowledge/*.md` bản ghi cùng `scope`. Cùng một bài học thì thêm bằng chứng hoặc ví dụ vào bản ghi đó. Điều kiện áp dụng khác thì tạo bản ghi mới. Quyết định cũ đổi thì tạo bản ghi mới có `supersedes:` trỏ tới bản cũ, không ghi đè.
+   - Bản ghi mới: chép `knowledge/_template.md` sang `knowledge/<yyyy-mm-dd>-<slug>.md`, lấy `id` từ `.sdlc/bin/sdlc_trace.py knowledge-id`, điền đủ frontmatter và các mục `problem`, `correction`, `reason`, `evidence_note`. `search_context` viết theo mẫu "việc + stage + triệu chứng + điều kiện áp dụng". `created_at`, `updated_at` theo ISO 8601 có múi giờ. Có eval ở bước 3 thì `check_type: deterministic`, `check_ref:` trỏ thư mục eval, `enforced_by: eval`.
+   - Luôn để `status: proposed`. Chỉ người kích hoạt: qua sdlc-pilot, hoặc sửa tay thành `active` ở repo không dùng pilot.
+   - `LESSONS.md` còn mục cũ (ngoài mẫu trong comment) mà `knowledge/` chưa có bản nhập: nhắc người dùng tự chạy một lần `.sdlc/bin/sdlc_trace.py lessons-import` trong terminal (hook chặn Claude chạy lệnh này).
 3. **Eval cố định**: tạo `evals/tasks/<yyyy-mm-dd>-<slug>/`:
    - `prompt.md`: yêu cầu thực tế mà trước đây dẫn tới lỗi.
    - `check.sh`: lệnh trả về 0 khi hành vi đúng (chạy test cụ thể, grep kết quả, kiểm tra file không bị đổi…). `chmod +x`.
    - Chạy thử `check.sh` trên code hiện tại để chắc nó kiểm đúng điều cần kiểm.
-4. **Lỗi lặp lần 2?** Tìm trong LESSONS.md và mục "Lỗi hay gặp" của file chứa khối sdlc-kit: `CLAUDE.md`, hoặc `CLAUDE.local.md` khi kit cài bằng `--local` (`"mode": "local"` trong `.sdlc/manifest.json`). Nếu đây là lần thứ hai: đề xuất đúng **một dòng** cho mục "## Lỗi hay gặp" của chính file đó (ngoài khối sdlc-kit), hiển thị diff, chỉ ghi khi người dùng đồng ý. Không ghi vào `CLAUDE.md` khi kit cài `--local`. Với `CLAUDE.md`, nhắc rằng đổi file sẽ kích hoạt evals trong CI.
+4. **Lỗi lặp lần 2?** Tìm trong `knowledge/` (và `LESSONS.md` nếu còn mục chưa nhập) và mục "Lỗi hay gặp" của file chứa khối sdlc-kit: `CLAUDE.md`, hoặc `CLAUDE.local.md` khi kit cài bằng `--local` (`"mode": "local"` trong `.sdlc/manifest.json`). Nếu đây là lần thứ hai: đề xuất đúng **một dòng** cho mục "## Lỗi hay gặp" của chính file đó (ngoài khối sdlc-kit), hiển thị diff, chỉ ghi khi người dùng đồng ý. Không ghi vào `CLAUDE.md` khi kit cài `--local`. Với `CLAUDE.md`, nhắc rằng đổi file sẽ kích hoạt evals trong CI.
 5. **Luật phải luôn đúng?** Nếu bài học là điều không được phép xảy ra lần nào nữa (ví dụ không sửa migration cũ), đề xuất thêm vào `.sdlc/config.json` (`protected_paths`, `release_command_patterns`…). File đó được bảo vệ: in ra đoạn JSON để người sửa tay.
 6. **Cần sửa code?** Tạo `intent/<id>/intent.md` với `source: incident/<...>`, `status: draft`, rồi hướng dẫn chạy `/sdlc-flow`.
-7. **Bàn giao**: liệt kê file đã tạo/sửa và lệnh commit gợi ý: `git commit -m "lesson: <slug>"`. Khi kit cài `--local`, không gợi ý commit file của kit (LESSONS.md, evals/, intent/, CLAUDE.local.md); chỉ commit phần code nếu có.
+7. **Bàn giao**: liệt kê file đã tạo/sửa và lệnh commit gợi ý: `git commit -m "lesson: <slug>"`. Khi kit cài `--local`, không gợi ý commit file của kit (knowledge/, evals/, intent/, CLAUDE.local.md); chỉ commit phần code nếu có.
