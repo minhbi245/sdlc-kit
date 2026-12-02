@@ -16,7 +16,6 @@ Config: .sdlc/config.json (protected path; only humans edit it).
 Note: hooks are a guardrail, not a complete security boundary. Pair them with the
 sandbox, managed settings, branch protection and CI environment approvals.
 """
-import importlib.util
 import json
 import os
 import re
@@ -584,16 +583,6 @@ def parse_human_action(payload, cmd):
         else:
             positional.append(tok)
     return root, action, positional, options
-
-
-def load_trace(root):
-    try:
-        spec = importlib.util.spec_from_file_location("sdlc_trace", os.path.join(root, ".sdlc", "bin", "sdlc_trace.py"))
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
-    except Exception:
-        return None
 
 
 def describe_feature(trace, root, feature):
