@@ -30,7 +30,7 @@ Báo người dùng làn đã chọn và lý do trong 2 dòng trước khi làm 
 1. `git switch -c fix/<KEY>-<slug>` (hoặc đề nghị chạy `claude --worktree fix-<KEY>`).
 2. Viết test tái hiện theo bước tái hiện, đặt cạnh test hiện có; chạy, **xác nhận nó fail đúng lý do**; commit `test: reproduce <KEY>`.
 3. Sửa code nhỏ nhất để test xanh; chạy cả bộ test liên quan. Không sửa test đã commit (hook chặn); nếu thấy chính test sai, dừng và báo.
-4. `/ak-code-review --pending` (hoặc tự review theo REVIEW.md) → `/ak-ship`. Mô tả PR: `<KEY>`, điều khoản SRS/spec ("SRS v1.3 FR-05"), nguyên nhân gốc 1–2 dòng, cách kiểm chứng.
+4. `/ak-code-review --pending` (hoặc tự review theo REVIEW.md) → `/ak-ship`. Mô tả PR: `<KEY>`, điều khoản SRS/spec ("SRS v1.3 FR-05"), nguyên nhân gốc 1–2 dòng, cách kiểm chứng. Dặn `/ak-ship`: repo có issue `<KEY>: …` thì dùng đúng issue đó, không tạo issue mới; PR ghi `Refs <KEY>` (và `Refs #<số>` nếu có issue); profile company không ghi `Closes`, vì issue chỉ đóng khi QA xác nhận và ticket Done.
 
 **Làm rõ trước**
 - Profile company / SRS của BA: soạn comment cho BA (và QA nếu cần): mô tả ngắn, trích đúng đoạn SRS mơ hồ hoặc hai đoạn mâu thuẫn, 1–3 câu hỏi có đáp án lựa chọn. **Cho người dùng xem trước, chỉ đăng khi họ đồng ý.** Ghi lại vào `docs/_bugs/<KEY>.md`.
