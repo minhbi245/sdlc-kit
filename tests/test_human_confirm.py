@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as tmp:
     os.chmod(os.path.join(stub_bin, "ak"), 0o755)
     home = os.path.join(tmp, "home")
     os.makedirs(home)
-    env = {k: v for k, v in os.environ.items() if k != "XDG_CONFIG_HOME"}
+    env = {k: v for k, v in os.environ.items() if k not in ("XDG_CONFIG_HOME", "PYTHONDONTWRITEBYTECODE")}
     env.update(HOME=home, PATH=stub_bin + os.pathsep + os.environ["PATH"])
 
     repo = os.path.join(tmp, "repo")
@@ -130,6 +130,9 @@ with tempfile.TemporaryDirectory() as tmp:
                     if h["command"].endswith(" pre-bash"))
     expect(lock, "ask", "qua lệnh hook trong settings.local.json: Claude Code nhận được ask", runner=["sh", "-c", pre_bash])
     ok(not os.path.exists(os.path.join(repo, "intent", "feat", "spec.lock.json")), "hook không tự chốt spec")
+    bin_dir = os.path.join(repo, ".sdlc", "bin")
+    ok(not os.path.exists(os.path.join(bin_dir, "__pycache__")), "hook không để lại bytecode trong .sdlc/bin",
+       os.listdir(bin_dir))
 
 print(f"\n{'OK' if fails == 0 else f'{fails} FAIL'}")
 sys.exit(1 if fails else 0)
