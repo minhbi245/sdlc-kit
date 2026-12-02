@@ -12,7 +12,7 @@ Claude Design ──/sdlc-design-import──┤
                      ▼
         /sdlc-srs-review  ── Verdict: PASS | PASS-WITH-NOTES | BLOCKED ──(BLOCKED: quay lại BA-Kit)
                      ▼
-        /sdlc-spec → [NGƯỜI] .sdlc/bin/sdlc_trace.py lock <feature> --by "Tên"
+        /sdlc-spec → [NGƯỜI] chốt: sdlc_trace.py lock <feature> --by "Tên" (hộp xác nhận)
                      ▼  (hook chặn /ak-plan, /ak-cook nếu chưa chốt hoặc drift)
   AgentKit: /ak-plan --tdd → /ak-plan validate → /ak-cook → /ak-test → /ak-code-review → /ak-ship
                      ▼
@@ -123,13 +123,13 @@ Mỗi tính năng có **một slug** dùng chung: `intent/<feature>/`, `docs/<fe
 
 1. **Jira** — `/sdlc-intake "project = SHOP AND sprint in openSprints() AND statusCategory != Done"`
    Đọc ticket qua Atlassian MCP (không ghi), loại ticket xong/trùng/đã xử lý, phân loại *sẵn sàng / cần làm rõ / ngoài phạm vi*, gom theo epic thành tính năng, ghi báo cáo `docs/_intake/…`. Với tính năng bạn chọn: `docs/<feature>/jira/snapshot.md` và `intent/<feature>/intent.md` (`source: [SHOP-12, SHOP-15]`).
-2. **Product owner** đổi intent sang `status: accepted`.
+2. **Product owner** chốt intent: `/sdlc-intent` hỏi bằng hộp lựa chọn (Chốt / Sửa tiếp), chọn Chốt thì Claude đổi sang `status: accepted`.
 3. **Làm rõ** — BA-Kit `/brainstorm`, `/meet` cho các câu hỏi mở.
 4. **Claude Design** — trong Claude Design: Export → *Handoff to Claude Code* → Copy command (hoặc tải ZIP). Trong Claude Code: `/sdlc-design-import <feature>` rồi dán lệnh/đường dẫn. Bundle vào `design/<feature>/handoff/`, inventory (màn hình, trạng thái, trường, nội dung chữ, component, token) vào `docs/<feature>/design/design-inventory.md`. **Không code ở bước này.**
 5. **SRS** — BA-Kit `/srs <feature>` (đầu vào: intent, snapshot, inventory) → `/user-flow` → `/userstory` → `/ac`; thêm `/erd`, `/sequence`, `/api-map` khi cần.
 6. **Phân tích SRS** — `/sdlc-srs-review <feature>`: chạy `/gap` của BA-Kit, gọi subagent độc lập, kiểm tra đầy đủ / nhất quán / thiết kế / mơ hồ / kiểm chứng / luồng lỗi / dữ liệu / NFR / policy, lập ma trận *Jira → FR → US/AC → màn hình → test*, ghi `docs/<feature>/srs/<feature>-srs-review.md` với `Verdict:`. BLOCKED thì sửa bằng lệnh BA-Kit được gợi ý rồi chạy lại.
 7. **Spec** — `/sdlc-spec <feature>`: spec kỹ thuật trỏ tới FR/US/AC/SCR (không chép SRS), thêm thiết kế kỹ thuật, dữ liệu/API, kiểm chứng, rollback; kiểm policy.
-8. **Chốt** — tech lead/PO chạy trong terminal của mình:
+8. **Chốt** — `/sdlc-spec` hỏi tech lead/PO bằng hộp lựa chọn; chọn Chốt thì Claude chạy `.sdlc/bin/sdlc_trace.py lock <feature> --by "Lan (Tech Lead)"` và Claude Code hiện hộp xác nhận (hạng, kết quả review, trạng thái intent, plan duyệt kèm). Người bấm cho phép thì spec mới được chốt. Tự chạy trong terminal cũng được:
    ```bash
    .sdlc/bin/sdlc_trace.py lock <feature> --by "Lan (Tech Lead)"
    git add intent/<feature> && git commit -m "spec-lock: <feature>"
@@ -172,7 +172,7 @@ Phiên cha (thư mục chính, nhánh feat/<f> đã commit spec-lock)
 | `PreToolUse: Skill` → `pre-skill` | Cùng cổng khi chính Claude gọi skill `ak-plan`/`ak-cook`; Claude không dùng được `--sdlc-skip-gate`. |
 | `PreToolUse: Edit/Write…` → `pre-edit` | Chặn sửa spec đã chốt, `spec.lock.json`, `lock-log.md`; `protected_paths`; file test đã commit trên nhánh `fix/*`; nội dung dạng secret. |
 | `PreToolUse: mcp__.*` → `pre-mcp` | Profile company, ba mức cho tool Atlassian. **Cho qua:** đọc, comment, tạo ticket có `issueType` khớp `mcp_guard.create_issue_types` (mặc định Bug, Task, Sub-task/Subtask/Sub-bug; dùng khi điều tra ra bug con, việc con hoặc việc phát sinh). **Hỏi người** (hộp xác nhận của Claude Code): chuyển trạng thái thường (`transitionName` bắt buộc, để hook biết transition dẫn đi đâu), thao tác khớp `mcp_guard.ask` (mặc định `createJiraIssueLink`) và `executeWrite` không thuộc nhóm chặn. **Chặn:** tạo ticket thiếu `issueType`, loại khác (Story, Epic) hoặc kèm `assignToSprint`; sửa ticket, story, AC, tạo/sửa trang Confluence, đưa vào sprint/backlog, `executeDestructive`, và Done/Cancel (khớp `mcp_guard.closing_transitions`) cho tới khi người chạy `.sdlc/bin/sdlc_trace.py allow-close <KEY> --to done\|cancel --evidence <link> --by "<Tên>"` (Done: QA đã xác nhận OK; Cancel: đã chốt hủy); sau đó transition đó của đúng ticket ấy chuyển sang hỏi người, hộp thoại hiện bằng chứng. |
-| `PreToolUse: Bash` → `pre-bash` | Chặn Claude chạy `sdlc_trace.py lock/unlock` hay xóa/sửa file lock; lệnh release/production; lệnh sửa guardrail. |
+| `PreToolUse: Bash` → `pre-bash` | `sdlc_trace.py lock/unlock/approve-plan/allow-close`: **hỏi người** (hộp xác nhận nêu tính năng, người duyệt, hạng, kết quả review, lý do hay bằng chứng) khi `permission_mode` là `default`, `acceptEdits`, `plan` hoặc `auto` và lệnh là đúng một lần gọi `.sdlc/bin/sdlc_trace.py` của repo (trực tiếp, qua `python3` hoặc interpreter ghi trong `.sdlc/python`), không có `;`, `&&`, `\|`, chuyển hướng, `$`, backtick hay `\`. Còn lại **chặn**: chế độ `bypassPermissions`, `dontAsk` hoặc không rõ (tài liệu Claude Code không nói hộp xác nhận có hiện ở đó), lệnh ghép, script hay interpreter khác. Luôn chặn: xóa/sửa file lock và bản chụp SRS của BA, lệnh release/production, lệnh sửa guardrail. |
 | `PostToolUse` → `post-edit` | Formatter + linter có sẵn; lỗi lint trả về cho Claude sửa ngay. |
 
 Mỗi lệnh hook gọi interpreter ghi trong `.sdlc/python` (installer ghi interpreter đã chạy nó, ví dụ `~/.pyenv/versions/3.13.15/bin/python3`), nên không đi qua shim như pyenv (shim tốn khoảng 150 ms mỗi lần gọi). File thiếu, rỗng hoặc trỏ tới interpreter không còn thì lệnh quay về `python3` trong PATH; `doctor.sh` cảnh báo và chạy lại `install.sh` sẽ ghi lại. File này riêng cho từng máy: chế độ shared đưa nó vào `.gitignore`, `settings.json` không chứa đường dẫn của máy nào. Muốn dùng interpreter khác thì sửa file; `install.sh` giữ đường dẫn còn chạy được.
@@ -201,7 +201,7 @@ Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`
 `managed/managed-settings.example.json` là điểm xuất phát; chỉnh trước khi dùng. Không bật `allowManagedHooksOnly` trừ khi đã đưa hook sdlc-kit (và hook BA-Kit/AgentKit bạn cần) vào managed settings: khóa này tắt mọi hook trong `.claude/settings.json`.
 
 ## Kiểm thử
-`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor), `tests/test_atoz.py` (cổng `/sdlc-atoz`, cấu hình `verification`), `tests/test_mcp_guard.py` (ba mức MCP của profile company, `allow-close`) `tests/test_python_path.py` (`.sdlc/python`, quay về `python3`) và `tests/test_agentkit_prefs.py` (prefs AgentKit: chỉ đặt khóa sai, đoạn YAML khi `ak` từ chối). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
+`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor), `tests/test_atoz.py` (cổng `/sdlc-atoz`, cấu hình `verification`), `tests/test_mcp_guard.py` (ba mức MCP của profile company, `allow-close`) `tests/test_python_path.py` (`.sdlc/python`, quay về `python3`), `tests/test_human_confirm.py` (hộp xác nhận cho lock, unlock, approve-plan, allow-close) và `tests/test_agentkit_prefs.py` (prefs AgentKit: chỉ đặt khóa sai, đoạn YAML khi `ak` từ chối). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
 
 ## Giới hạn
 - Hook là rào chắn, không phải ranh giới bảo mật tuyệt đối. Ranh giới thật: sandbox, managed settings, branch protection, environment approval.

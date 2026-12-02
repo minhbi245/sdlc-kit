@@ -4,7 +4,7 @@
 Registered in .claude/settings.json by the sdlc-kit installer. Each command runs the interpreter
 recorded in .sdlc/python (falling back to python3 on PATH) on this script:
   <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-edit   (PreToolUse: Edit|Write|MultiEdit|NotebookEdit)
-  <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-bash   (PreToolUse: Bash)
+  <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-bash   (PreToolUse: Bash — lock, unlock, approve-plan, allow-close ask the user)
   <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" post-edit  (PostToolUse: Edit|Write|MultiEdit)
   <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" prompt     (UserPromptSubmit: gate /ak-plan, /ak-cook)
   <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-skill  (PreToolUse: Skill — same gate when Claude calls it)
@@ -16,6 +16,7 @@ Config: .sdlc/config.json (protected path; only humans edit it).
 Note: hooks are a guardrail, not a complete security boundary. Pair them with the
 sandbox, managed settings, branch protection and CI environment approvals.
 """
+import importlib.util
 import json
 import os
 import re
@@ -98,8 +99,11 @@ SECRET_PATTERNS = [
 LOCK_FILE_RE = re.compile(r"^intent/([^/]+)/(spec\.lock\.json|lock-log\.md)$")
 LOCKED_SPEC_RE = re.compile(r"^intent/([^/]+)/spec\.md$")
 BA_SNAPSHOT_RE = re.compile(r"^docs/([^/]+)/srs/ba/")
+HUMAN_ACTION_RE = re.compile(r"sdlc_trace\.py\s+(--root\s+\S+\s+)?(lock|unlock|approve-plan|allow-close)\b")
+CONFIRM_MODES = {"default", "acceptEdits", "plan", "auto"}
+UNSAFE_SHELL_RE = re.compile(r"[$`\\\n\r]")
+BARE_PYTHON_RE = re.compile(r"^python3?(\.\d+)*$")
 HUMAN_ONLY_COMMANDS = [
-    r"sdlc_trace\.py\s+(--root\s+\S+\s+)?(lock|unlock|approve-plan|allow-close)\b",
     r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bln\b).*docs/\S*/srs/ba/",
     r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bln\b).*(spec\.lock\.json|lock-log\.md)",
 ]
@@ -513,9 +517,9 @@ def check_secrets(rel, text, cfg):
 def check_bash(cmd, cfg):
     for pattern in HUMAN_ONLY_COMMANDS:
         if re.search(pattern, cmd):
-            block("Locking/unlocking a spec, approving a plan, and the BA's SRS snapshot are human-owned. "
-                  "Ask the user to run `.sdlc/bin/sdlc_trace.py lock|unlock|approve-plan <feature> --by <name>` (or `allow-close <KEY>` for a Jira Done/Cancel) "
-                  "in their own terminal; new SRS versions come in as new files via /sdlc-srs-import.")
+            block("The lock files and the BA's SRS snapshot are human-owned. Change them through "
+                  "`.sdlc/bin/sdlc_trace.py lock|unlock|approve-plan`; new SRS versions come in as new files via "
+                  "/sdlc-srs-import.")
     for pattern in cfg.get("tamper_command_patterns") or []:
         if re.search(pattern, cmd):
             block("This command would modify sdlc-kit's guardrails or delete broadly "
@@ -525,6 +529,135 @@ def check_bash(cmd, cfg):
             block("Release/production action blocked (tiered autonomy). The agent prepares releases; "
                   "the release manager authorizes them in CI (GitHub environment `production`). "
                   f"Matched `{pattern}`. Use /sdlc-release to prepare the release PR and notes instead.")
+
+
+def human_action_tokens(cmd):
+    if UNSAFE_SHELL_RE.search(cmd):
+        return None
+    lexer = shlex.shlex(cmd, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return None
+    if not tokens or any(t and set(t) <= set("();<>|&") for t in tokens):
+        return None
+    return tokens
+
+
+def recorded_python(root):
+    try:
+        with open(os.path.join(root, ".sdlc", "python"), encoding="utf-8") as fh:
+            return fh.readline().strip()
+    except OSError:
+        return ""
+
+
+def parse_human_action(payload, cmd):
+    tokens = human_action_tokens(cmd)
+    if not tokens:
+        return None
+    cwd = payload.get("cwd") or project_root(payload)
+    roots = candidate_roots(payload)
+    head = tokens.pop(0)
+    if not head.endswith("sdlc_trace.py"):
+        allowed = BARE_PYTHON_RE.match(head) or any(head and head == recorded_python(r) for r in roots)
+        if not allowed or not tokens:
+            return None
+        head = tokens.pop(0)
+    script = os.path.realpath(os.path.join(cwd, head))
+    root = next((r for r in roots if script == os.path.realpath(os.path.join(r, ".sdlc", "bin", "sdlc_trace.py"))), None)
+    if not root:
+        return None
+    if tokens[:1] == ["--root"]:
+        if len(tokens) < 2 or os.path.realpath(os.path.join(cwd, tokens[1])) != root:
+            return None
+        tokens = tokens[2:]
+    if not tokens:
+        return None
+    action, positional, options = tokens[0], [], {}
+    rest = iter(tokens[1:])
+    for tok in rest:
+        if tok.startswith("--"):
+            name, eq, value = tok[2:].partition("=")
+            options[name] = value if eq else next(rest, "")
+        else:
+            positional.append(tok)
+    return root, action, positional, options
+
+
+def load_trace(root):
+    try:
+        spec = importlib.util.spec_from_file_location("sdlc_trace", os.path.join(root, ".sdlc", "bin", "sdlc_trace.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+def describe_feature(trace, root, feature):
+    if not trace or not re.fullmatch(FEATURE_RE, feature):
+        return ""
+    try:
+        cfg = trace.load_cfg(root)
+        verdict, _ = trace.review_verdict(root, feature, cfg)
+        intent = trace.front_matter_value(os.path.join(root, "intent", feature, "intent.md"), "status")
+        return (f" Tier {trace.feature_tier(root, feature, cfg)}; SRS review {verdict or 'missing'}; "
+                f"intent status {intent or 'missing'}.")
+    except Exception:
+        return ""
+
+
+def human_action_summary(root, action, positional, options):
+    target = positional[0] if positional else "?"
+    by = options.get("by") or "?"
+    trace = load_trace(root)
+    if action == "lock":
+        extra = f" Override: {options['override']}." if options.get("override") else ""
+        plan = ""
+        if trace:
+            try:
+                ref = trace.plan_ref(root, target)
+                if ref and trace.feature_tier(root, target) == "M":
+                    plan = f" Locking also approves plan `{ref}` (tier M)."
+            except Exception:
+                pass
+        return (f"Lock the spec of `{target}` as {by}.{describe_feature(trace, root, target)}{extra}{plan} "
+                "Approve only after you have read the spec.")
+    if action == "approve-plan":
+        plan = options.get("plan") or ""
+        if not plan and trace:
+            try:
+                plan = trace.plan_ref(root, target) or ""
+            except Exception:
+                plan = ""
+        return (f"Approve plan `{plan or 'intent/' + target + '/plan-ref.md'}` for `{target}` as {by}."
+                f"{describe_feature(trace, root, target)} Approve only after you have read the plan.")
+    if action == "unlock":
+        return (f"Unlock the spec of `{target}` as {by}, reason: {options.get('reason') or '?'}. "
+                "The spec returns to draft and must be reviewed and locked again.")
+    return (f"Let Claude propose moving Jira `{target.upper()}` to {options.get('to') or '?'} as {by}, "
+            f"evidence: {options.get('evidence') or '?'}. Claude Code still asks before the transition itself.")
+
+
+def check_human_action(payload, cmd):
+    if not HUMAN_ACTION_RE.search(cmd):
+        return
+    manual = ("Ask the user to run `.sdlc/bin/sdlc_trace.py lock|unlock|approve-plan <feature> --by <name>` "
+              "(or `allow-close <KEY>` for a Jira Done/Cancel) in their own terminal.")
+    mode = payload.get("permission_mode")
+    if mode not in CONFIRM_MODES:
+        block(f"Locking or unlocking a spec, approving a plan and allowing a Jira close are human decisions. "
+              f"Permission mode `{mode or 'unknown'}` may not show a confirmation dialog, so the command is blocked. "
+              + manual)
+    parsed = parse_human_action(payload, cmd)
+    if not parsed or parsed[1] not in ("lock", "unlock", "approve-plan", "allow-close"):
+        block("Locking or unlocking a spec, approving a plan and allowing a Jira close are human decisions. "
+              "Only one plain call of this project's `.sdlc/bin/sdlc_trace.py` can go to the user for confirmation: "
+              "run it on its own, without `;`, `&&`, pipes, redirection, `$` or backslashes. " + manual)
+    root, action, positional, options = parsed
+    ask(human_action_summary(root, action, positional, options))
 
 
 FORCE_ADD_RE = re.compile(r"\bgit\b[^;&|]*\badd\b[^;&|]*\s(--force|-[a-zA-Z]*f[a-zA-Z]*)(\s|$)")
@@ -619,6 +752,7 @@ def main():
         if tool == "Bash":
             check_bash(ti.get("command") or "", cfg)
             check_local_force_add(candidate_roots(payload), ti.get("command") or "")
+            check_human_action(payload, ti.get("command") or "")
     elif mode == "post-edit":
         if tool not in EDIT_TOOLS:
             return
