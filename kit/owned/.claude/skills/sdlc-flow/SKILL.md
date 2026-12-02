@@ -54,8 +54,8 @@ BA-Kit không viết lại SRS, user story hay AC chính thức ở profile comp
 |---|---|---|
 | Review PASS/PASS-WITH-NOTES, chưa có spec | `/sdlc-spec <slug>` | `/sdlc-spec <slug>` |
 | spec `needs-policy-review` | Chờ policy owner | Chờ policy owner |
-| Spec draft | `/ak-plan --tdd intent/<slug>/spec.md` (được phép trước khi chốt), ghi `plan-ref.md` → **người đọc spec + plan rồi chạy `sdlc_trace.py lock <slug> --by "<Tên>"`** (một lần duyệt cả hai) | **Người chạy `lock`** |
-| Đã chốt, chưa có plan | `/ak-plan --tdd …` (plan sau khi chốt: không cần duyệt riêng) | `/ak-plan --hard intent/<slug>/spec.md` → `/ak-plan red-team` → `/ak-plan validate` → **người chạy `sdlc_trace.py approve-plan <slug> --by "<Tên>"`** |
+| Spec draft | `/ak-plan --tdd intent/<slug>/spec.md` (được phép trước khi chốt), ghi `plan-ref.md` → **người đọc spec + plan rồi chốt `sdlc_trace.py lock <slug> --by "<Tên>"`** (một lần duyệt cả hai) | **Người chốt `lock`** |
+| Đã chốt, chưa có plan | `/ak-plan --tdd …` (plan sau khi chốt: không cần duyệt riêng) | `/ak-plan --hard intent/<slug>/spec.md` → `/ak-plan red-team` → `/ak-plan validate` → **người duyệt `sdlc_trace.py approve-plan <slug> --by "<Tên>"`** |
 | Sẵn sàng code | `claude --worktree <slug>` → `/ak-cook <plan.md> --tdd`; hoặc giao trọn: `/sdlc-atoz <slug>` (một lần Confirm, tự chạy tới PR, mỗi AC có bằng chứng) | như M; `/sdlc-atoz` chạy đúng plan đã duyệt |
 | Code xong | `/ak-test`, `/ak-code-review --pending`, BA-Kit `/doc-drift <slug>` | như M |
 | Review sạch | `/ak-ship` → PR → CI review + **đồng nghiệp approve** | như M |
@@ -80,7 +80,8 @@ Sau `/ak-plan`, ghi đường dẫn plan vào `intent/<slug>/plan-ref.md` (một
 - Không build trong cloud thread của Projects (không nạp `.claude/settings.json`, skills, `.mcp.json`).
 
 ## Nguyên tắc
-- Không vượt cổng người duyệt; không chạy `sdlc_trace.py lock/unlock/approve-plan/allow-close` (hook chặn); không hạ hạng L xuống M.
+- Không vượt cổng người duyệt; không hạ hạng L xuống M.
+- Khi tới bước người chốt (lock, unlock, approve-plan, allow-close): hỏi người dùng bằng hộp lựa chọn và hỏi tên ghi vào `--by`; người chọn đồng ý thì chạy đúng một lệnh `.sdlc/bin/sdlc_trace.py …` đứng riêng. Hook hiện hộp xác nhận, người bấm cho phép. Ở chế độ `bypassPermissions`/`dontAsk` hook chặn: đưa lệnh cho người tự chạy trong terminal.
 - Profile company: không sửa SRS/story/AC/trạng thái của BA; mọi thứ gửi BA là comment người dùng đã duyệt.
 
 ## Định dạng trả lời

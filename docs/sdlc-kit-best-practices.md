@@ -10,7 +10,7 @@ Diagram có nguồn Mermaid trong [`diagrams/`](diagrams/); cách vẽ lại ở
 
 - **BA-Kit** viết và phân tích yêu cầu (`/srs`, `/gap`, `/ac`, `/doc-drift`).
 - **AgentKit** lập plan, code, test, review, ship (`/ak-plan`, `/ak-cook`, `/ak-test`, `/ak-code-review`, `/ak-ship`, `ak-atoz`).
-- **sdlc-kit** nối hai kit bằng artifact trong repo (`intent/`, `docs/<f>/`), cổng hook và các bước người duyệt. Ba việc chỉ người làm: `sdlc_trace.py lock`, `approve-plan`, `allow-close`. Hook chặn Claude chạy chúng.
+- **sdlc-kit** nối hai kit bằng artifact trong repo (`intent/`, `docs/<f>/`), cổng hook và các bước người duyệt. Ba việc chỉ người quyết: `sdlc_trace.py lock`, `approve-plan`, `allow-close` (và `unlock`). Claude chạy chúng chỉ khi người chọn đồng ý; hook hiện hộp xác nhận để người bấm cho phép, và chặn khi chế độ quyền không hiện được hộp thoại hoặc lệnh bị nối thêm.
 
 Nguyên tắc xuyên suốt: Claude chuẩn bị, người chốt. Mọi thứ đi ra ngoài (comment Jira, transition, GitHub issue, push) đều qua người duyệt.
 
