@@ -22,7 +22,7 @@ Nguyên tắc xuyên suốt: Claude chuẩn bị, người chốt. Mọi thứ �
 | Chạy `install.sh --dry-run` trước, rồi `install.sh` | Sửa tay `.claude/hooks/`, `.sdlc/` (hook chặn Claude; người sửa thì mất bảo vệ) |
 | Repo công ty hoặc chưa muốn đẩy spec lên git: `--local`. Đặt mặc định cho mọi repo trong `~/.config/sdlc-kit/config.json` (`{"default_mode": "local"}`) | Dùng `git add -f` cho file kit ở chế độ local (hook chặn; doctor báo lỗi) |
 | Profile `company` khi BA sở hữu SRS trên Confluence; `personal` khi Claude cùng BA-Kit viết SRS | Để profile `personal` ở repo công ty: Claude sẽ được phép viết SRS thay BA |
-| Chạy `doctor.sh` sau khi cài, sau khi nâng kit, và khi hook có vẻ không chạy | Bỏ qua cảnh báo `docs/` dùng chung: tách bằng `--agentkit-docs docs/_engineering` khi repo đã có tài liệu riêng trong `docs/` |
+| Chạy `doctor.sh` sau khi cài, sau khi nâng kit, và khi hook có vẻ không chạy | Dời AgentKit bằng `--agentkit-docs` khi `docs/` đã có tài liệu của repo: các file đó bị bỏ lại; dùng chung `docs/` được vì tên file hai kit không trùng |
 
 Ở chế độ local, worktree chỉ tạo qua Claude Code (`claude --worktree`, subagent `isolation: worktree`, phiên song song của app desktop). `git worktree add` không chép file kit qua `.worktreeinclude`, nên mất cổng, lock và intent.
 
