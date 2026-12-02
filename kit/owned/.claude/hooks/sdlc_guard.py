@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """sdlc-kit guard — deterministic hooks for the AI-native SDLC playbook.
 
-Registered in .claude/settings.json by the sdlc-kit installer:
-  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-edit   (PreToolUse: Edit|Write|MultiEdit|NotebookEdit)
-  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-bash   (PreToolUse: Bash)
-  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" post-edit  (PostToolUse: Edit|Write|MultiEdit)
-  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" prompt     (UserPromptSubmit: gate /ak-plan, /ak-cook)
-  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-skill  (PreToolUse: Skill — same gate when Claude calls it)
-  python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-mcp    (PreToolUse: mcp__.* — company profile: read, comment and Bug/Task/Sub-task creation pass, transitions and issue links ask the user, Done/Cancel need allow-close, other writes blocked)
+Registered in .claude/settings.json by the sdlc-kit installer. Each command runs the interpreter
+recorded in .sdlc/python (falling back to python3 on PATH) on this script:
+  <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-edit   (PreToolUse: Edit|Write|MultiEdit|NotebookEdit)
+  <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-bash   (PreToolUse: Bash)
+  <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" post-edit  (PostToolUse: Edit|Write|MultiEdit)
+  <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" prompt     (UserPromptSubmit: gate /ak-plan, /ak-cook)
+  <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-skill  (PreToolUse: Skill — same gate when Claude calls it)
+  <python> "${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py" pre-mcp    (PreToolUse: mcp__.* — company profile: read, comment and Bug/Task/Sub-task creation pass, transitions and issue links ask the user, Done/Cancel need allow-close, other writes blocked)
 
 Exit 2 blocks the tool call (PreToolUse) or sends feedback to Claude (PostToolUse).
 Config: .sdlc/config.json (protected path; only humans edit it).

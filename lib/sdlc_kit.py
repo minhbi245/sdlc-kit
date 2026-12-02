@@ -35,7 +35,8 @@ BLOCK_START = "<!-- sdlc-kit:start -->"
 BLOCK_END = "<!-- sdlc-kit:end -->"
 LESSONS_HEADING = "## Lỗi hay gặp"
 MANIFEST = ".sdlc/manifest.json"
-GITIGNORE_LINES = ["evals/results/", ".sdlc/backups/", ".claude/worktrees/"]
+PYTHON_PATH_FILE = ".sdlc/python"
+GITIGNORE_LINES = ["evals/results/", ".sdlc/backups/", ".claude/worktrees/", PYTHON_PATH_FILE]
 EXCLUDE_START = "# sdlc-kit:start"
 EXCLUDE_END = "# sdlc-kit:end"
 SHARED_SETTINGS = ".claude/settings.json"
@@ -98,6 +99,14 @@ def load_json(path, default):
         return default
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)
+
+
+def runnable_python(path):
+    return bool(path) and os.path.isfile(path) and os.access(path, os.X_OK)
+
+
+def recorded_python(target):
+    return read_text(os.path.join(target, PYTHON_PATH_FILE)).strip()
 
 
 def read_text(path):
@@ -546,6 +555,18 @@ class Kit:
         self.write_text(rel, json.dumps(merged, indent=2, ensure_ascii=False) + "\n")
         say("ok", f"{rel} (đã gộp hook sdlc-kit, giữ nguyên hook khác)")
 
+    def install_python_path(self):
+        current = recorded_python(self.target)
+        if runnable_python(current):
+            say("skip", f"{PYTHON_PATH_FILE} ({current})")
+            return
+        if not runnable_python(sys.executable):
+            say("warn", "Không xác định được interpreter đang chạy; hook sẽ gọi python3 trong PATH.")
+            return
+        self.write_text(PYTHON_PATH_FILE, sys.executable + "\n")
+        if not self.dry:
+            say("ok", f"{PYTHON_PATH_FILE} → {sys.executable} (hook gọi thẳng interpreter, không qua shim như pyenv)")
+
     def remove_settings_hooks(self, rel):
         if MARK not in read_text(self.p(rel)):
             return
@@ -786,6 +807,10 @@ def doctor(target):
     check(shutil.which("claude"), "Claude Code CLI có sẵn", "Chưa thấy `claude` trong PATH (cần cho evals)", "warn")
     script = os.path.join(target, ".claude", "hooks", MARK)
     check(os.path.exists(script), "Có hook guard", f"Thiếu {script}: chạy ./install.sh")
+    python = recorded_python(target)
+    check(runnable_python(python), f"Hook gọi thẳng {python}",
+          f"{PYTHON_PATH_FILE} " + (f"trỏ tới {python}, không còn chạy được" if python else "chưa có")
+          + ": hook dùng python3 trong PATH (chậm hơn nếu đó là shim như pyenv). Chạy lại ./install.sh.", "warn")
     mode = installed_mode(target)
     settings_rel = LOCAL_SETTINGS if mode == "local" else SHARED_SETTINGS
     if mode == "shared" and previous_mode(target) and user_default_mode() == "local":
@@ -940,6 +965,7 @@ def cmd_install(args):
     kit.install_seed()
     kit.install_claude_md()
     kit.install_settings()
+    kit.install_python_path()
     kit.install_gitignore()
     kit.sync_exclude()
     kit.sync_worktree_include()
@@ -1013,6 +1039,10 @@ def cmd_uninstall(args):
             say("warn", f"giữ {rel} (đã sửa tay)")
     for rel in (SHARED_SETTINGS, LOCAL_SETTINGS):
         kit.remove_settings_hooks(rel)
+    if os.path.exists(kit.p(PYTHON_PATH_FILE)):
+        if not kit.dry:
+            os.remove(kit.p(PYTHON_PATH_FILE))
+        say("ok", f"xóa {PYTHON_PATH_FILE}")
     for rel in (SHARED_MEMORY, LOCAL_MEMORY):
         kit.remove_memory_block(rel)
     kit.sync_exclude()

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py\" pre-edit",
+            "command": "P=; read -r P 2>/dev/null < \"${CLAUDE_PROJECT_DIR}/.sdlc/python\"; [ -f \"$P\" ] && [ -x \"$P\" ] || P=python3; exec \"$P\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py\" pre-edit",
             "timeout": 15
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py\" pre-bash",
+            "command": "P=; read -r P 2>/dev/null < \"${CLAUDE_PROJECT_DIR}/.sdlc/python\"; [ -f \"$P\" ] && [ -x \"$P\" ] || P=python3; exec \"$P\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py\" pre-bash",
             "timeout": 15
           }
         ]
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py\" pre-skill",
+            "command": "P=; read -r P 2>/dev/null < \"${CLAUDE_PROJECT_DIR}/.sdlc/python\"; [ -f \"$P\" ] && [ -x \"$P\" ] || P=python3; exec \"$P\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py\" pre-skill",
             "timeout": 15
           }
         ]
@@ -36,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py\" pre-mcp",
+            "command": "P=; read -r P 2>/dev/null < \"${CLAUDE_PROJECT_DIR}/.sdlc/python\"; [ -f \"$P\" ] && [ -x \"$P\" ] || P=python3; exec \"$P\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py\" pre-mcp",
             "timeout": 15
           }
         ]
@@ -48,7 +48,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py\" post-edit",
+            "command": "P=; read -r P 2>/dev/null < \"${CLAUDE_PROJECT_DIR}/.sdlc/python\"; [ -f \"$P\" ] && [ -x \"$P\" ] || P=python3; exec \"$P\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py\" post-edit",
             "timeout": 90
           }
         ]
@@ -59,7 +59,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py\" prompt",
+            "command": "P=; read -r P 2>/dev/null < \"${CLAUDE_PROJECT_DIR}/.sdlc/python\"; [ -f \"$P\" ] && [ -x \"$P\" ] || P=python3; exec \"$P\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/sdlc_guard.py\" prompt",
             "timeout": 15
           }
         ]
