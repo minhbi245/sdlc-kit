@@ -1,4 +1,4 @@
-# sdlc-kit 0.3.0
+# sdlc-kit 0.4.0
 
 Bộ cài harness SDLC AI-native theo [The AI-Native SDLC Playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook) của Anthropic. Nó nối **BA-Kit** (phân tích nghiệp vụ) với **AgentKit** (lập plan và code) bằng một cổng duy nhất: **spec phải được người chốt trước khi plan và code**.
 
@@ -124,7 +124,7 @@ Mỗi tính năng có **một slug** dùng chung: `intent/<feature>/`, `{docs}/<
 
 1. **Jira** — `/sdlc-intake "project = SHOP AND sprint in openSprints() AND statusCategory != Done"`
    Đọc ticket qua Atlassian MCP (không ghi), loại ticket xong/trùng/đã xử lý, phân loại *sẵn sàng / cần làm rõ / ngoài phạm vi*, gom theo epic thành tính năng, ghi báo cáo `{docs}/_intake/…`. Với tính năng bạn chọn: `{docs}/<feature>/jira/snapshot.md` và `intent/<feature>/intent.md` (`source: [SHOP-12, SHOP-15]`).
-2. **Product owner** chốt intent: `/sdlc-intent` hỏi bằng hộp lựa chọn (Chốt / Sửa tiếp), chọn Chốt thì Claude đổi sang `status: accepted`.
+2. **Product owner** chốt intent: `/sdlc-intent` hỏi bằng hộp lựa chọn (Chốt / Sửa tiếp), chọn Chốt thì Claude đổi sang `status: accepted` và ghi `accepted_by:` là người chọn.
 3. **Làm rõ** — BA-Kit `/brainstorm`, `/meet` cho các câu hỏi mở.
 4. **Claude Design** — trong Claude Design: Export → *Handoff to Claude Code* → Copy command (hoặc tải ZIP). Trong Claude Code: `/sdlc-design-import <feature>` rồi dán lệnh/đường dẫn. Bundle vào `design/<feature>/handoff/`, inventory (màn hình, trạng thái, trường, nội dung chữ, component, token) vào `{docs}/<feature>/design/design-inventory.md`. **Không code ở bước này.**
 5. **SRS** — BA-Kit `/srs <feature>` (đầu vào: intent, snapshot, inventory) → `/user-flow` → `/userstory` → `/ac`; thêm `/erd`, `/sequence`, `/api-map` khi cần.
@@ -139,13 +139,28 @@ Mỗi tính năng có **một slug** dùng chung: `intent/<feature>/`, `{docs}/<
 9. **Build** — `/ak-plan --tdd intent/<feature>/spec.md` (risk cao: `--hard` → `/ak-plan red-team` → `/ak-plan validate`), ghi đường dẫn plan vào `intent/<feature>/plan-ref.md`, duyệt plan, rồi `claude --worktree <feature>` → `/ak-cook <plan.md> --tdd` → `/ak-test` → `/ak-code-review --pending` → `/ak-ship`.
 10. **Sau merge** — BA-Kit `/doc-drift <feature>` (code khớp tài liệu không), `/jira` cập nhật story; `/sdlc-release` khi phát hành.
 
-Không nhớ đang ở đâu: `/sdlc-flow <feature>`. Toàn cảnh: `.sdlc/bin/sdlc_trace.py status`.
+Không nhớ đang ở đâu: `/sdlc-flow <feature>`. Toàn cảnh: `.sdlc/bin/sdlc_trace.py status` (thêm `--json` cho script).
 
 ### Giao trọn bằng `/sdlc-atoz <feature>`
 Thay bước 9 bằng một lệnh khi muốn agent tự chạy tới PR: brief lấy từ spec đã chốt (Done means là các AC, không phỏng vấn lại), một lần Confirm cách chạy và bảng kiểm chứng, rồi thực thi theo luật chạy tự động của AgentKit `ak-atoz` đang cài (skill đọc bản cài mỗi lần chạy, không chép; `doctor.sh` cảnh báo khi thiếu). Hạng M cần spec đã chốt; hạng L cần thêm plan đã duyệt và chạy đúng plan đó. Kiểm chứng theo `verification` trong `.sdlc/config.json`: `tests` (mặc định `ak-test`, luôn chạy) và `app` = `auto` (dùng skill `verify-<app>` của repo khi có), `required` hoặc `off`; hạng L coi như `required`.
 
 ### Khi yêu cầu hoặc thiết kế thay đổi sau khi chốt
 `sdlc_trace.py check` (và cổng hook) báo **DRIFT** kèm danh sách file đổi. Quy trình: BA-Kit `/cr` (phân tích ảnh hưởng) → người chạy `sdlc_trace.py unlock <feature> --by "…" --reason "CR-12 …"` → cập nhật SRS/spec → `/sdlc-srs-review` → chốt lại. Mọi lần chốt/mở đều nằm trong `lock-log.md` và git.
+
+## Bài học: `knowledge/`
+`/sdlc-lesson` ghi mỗi bài học thành một bản ghi trong `knowledge/<yyyy-mm-dd>-<slug>.md` theo mẫu `knowledge/_template.md`: `id` (`K-<ULID>`, lấy bằng `.sdlc/bin/sdlc_trace.py knowledge-id`), `kind`, `scope`, `stage`, `search_context`, `status`, `enforced_by`, `check_type`, `check_ref`, `source_ref`, `supersedes`, `created_at`, `updated_at`, và các mục `problem`, `correction`, `reason`, `example_before`, `example_after`, `evidence_note`. Bản ghi mới luôn là `status: proposed`; chỉ người kích hoạt (qua sdlc-pilot, hoặc sửa tay ở repo không dùng pilot). Bài học có eval thì `check_ref` trỏ tới `evals/tasks/<id>/`.
+
+`LESSONS.md` không còn được ghi thêm. Repo có mục cũ: chạy một lần trong terminal (hook chặn Claude chạy lệnh này)
+```bash
+.sdlc/bin/sdlc_trace.py lessons-import
+```
+Lệnh chép mỗi mục thành một bản ghi `proposed`, bỏ qua mục đã nhập, không sửa `LESSONS.md`.
+
+## Chạy bằng sdlc-pilot
+sdlc-pilot (control plane chạy trên máy, repo riêng) chạy các skill này bằng `claude -p` và đọc trạng thái qua sdlc-kit thay vì tự đọc file:
+- `.sdlc/bin/sdlc_trace.py status --json`: mỗi tính năng có `tier`, `srs_owner`, `intent` (`status`, `accepted_by`), `srs_review` (`verdict`, `path`), `spec`, `lock` (`state`, `sha256` của `spec.lock.json`, `locked_by`, `locked_at`, `changed`, `added`, `removed`), `plan` (`plan_ref`, `plan_approved`), `source` (key Jira), `docs_dir`, `sources`.
+- `.sdlc/bin/sdlc_trace.py check --json [<feature>]`: trạng thái khóa từng tính năng, exit code như bản chữ. Lỗi cấu hình (`docs_dir` hỏng) in `{"error": ...}` và exit 2.
+- Skill không cần chế độ riêng: pilot truyền `--json-schema` (`status: done | needs_decision`, `question`, `options`, `recommended`, `kind`, `summary`) và một câu dặn headless qua `--append-system-prompt`; chỗ nào skill định hỏi người thì kết thúc lượt bằng `needs_decision`. Chốt spec, duyệt plan và kích hoạt bài học vẫn là việc của người.
 
 ## Chạy song song bằng sub-session
 
@@ -190,11 +205,11 @@ Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`
 
 ## Cài những gì
 **Kit quản lý** (theo dõi sha256 trong `.sdlc/manifest.json`):
-`.claude/hooks/sdlc_guard.py` · `.sdlc/bin/sdlc_trace.py` · skills `sdlc-{flow,intake,intent,design-import,srs-review,spec,lesson,release,atoz}` · agents `sdlc-{srs-analyst,policy-reviewer,diagnoser}` · `intent/_template/{intent,spec}.md` · `evals/run.sh` · `.github/workflows/sdlc-{claude-review,evals}.yml`
+`.claude/hooks/sdlc_guard.py` · `.sdlc/bin/sdlc_trace.py` · skills `sdlc-{flow,intake,intent,design-import,srs-review,spec,lesson,release,atoz}` · agents `sdlc-{srs-analyst,policy-reviewer,diagnoser}` · `intent/_template/{intent,spec}.md` · `knowledge/_template.md` · `evals/run.sh` · `.github/workflows/sdlc-{claude-review,evals}.yml`
 
 **Riêng từng máy**: `.sdlc/python` (interpreter cho hook; ghi khi chưa có hoặc đường dẫn cũ hỏng, xóa khi gỡ).
 
-**Của bạn** (chỉ tạo khi chưa có): `.sdlc/config.json` · `REVIEW.md` · `LESSONS.md` · `ops/bands.yaml` · `ops/runbooks/rollback.md` · `.claude/skills/policy-security/` · `evals/tasks/*` · `.github/workflows/sdlc-release.yml`
+**Của bạn** (chỉ tạo khi chưa có): `.sdlc/config.json` · `REVIEW.md` · `LESSONS.md` (repo mới chỉ có ghi chú trỏ sang `knowledge/`) · `ops/bands.yaml` · `ops/runbooks/rollback.md` · `.claude/skills/policy-security/` · `evals/tasks/*` · `.github/workflows/sdlc-release.yml`
 
 **Gộp**: `.claude/settings.json` (6 hook, deny `.env`/`secrets/`, `plansDirectory`) · `.mcp.json` (Atlassian) · khối trong `CLAUDE.md` · prefs AgentKit (`paths.plans`, `privacy_block`, `paths.docs` nếu chọn): installer đọc giá trị hiện có bằng `ak config prefs resolve` và chỉ đặt khóa đang sai.
 
@@ -202,7 +217,7 @@ Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`
 `managed/managed-settings.example.json` là điểm xuất phát; chỉnh trước khi dùng. Không bật `allowManagedHooksOnly` trừ khi đã đưa hook sdlc-kit (và hook BA-Kit/AgentKit bạn cần) vào managed settings: khóa này tắt mọi hook trong `.claude/settings.json`.
 
 ## Kiểm thử
-`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor), `tests/test_atoz.py` (cổng `/sdlc-atoz`, cấu hình `verification`), `tests/test_mcp_guard.py` (ba mức MCP của profile company, `allow-close`) `tests/test_python_path.py` (`.sdlc/python`, quay về `python3`), `tests/test_human_confirm.py` (hộp xác nhận cho lock, unlock, approve-plan, allow-close), `tests/test_lock_forgery.py` (chặn giả bản ghi chốt qua interpreter, heredoc, `git checkout/restore`; lệnh chỉ đọc vẫn qua), `tests/test_ba_docs_dir.py` (thư mục tài liệu BA theo `docs_dir`: installer điền skill và template, chuyển tài liệu BA có sẵn và đổi khóa lock, exclude, trace, hook, doctor) và `tests/test_agentkit_prefs.py` (prefs AgentKit: chỉ đặt khóa sai, đoạn YAML khi `ak` từ chối). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
+`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor), `tests/test_atoz.py` (cổng `/sdlc-atoz`, cấu hình `verification`), `tests/test_mcp_guard.py` (ba mức MCP của profile company, `allow-close`) `tests/test_python_path.py` (`.sdlc/python`, quay về `python3`), `tests/test_human_confirm.py` (hộp xác nhận cho lock, unlock, approve-plan, allow-close), `tests/test_lock_forgery.py` (chặn giả bản ghi chốt qua interpreter, heredoc, `git checkout/restore`; lệnh chỉ đọc vẫn qua), `tests/test_ba_docs_dir.py` (thư mục tài liệu BA theo `docs_dir`: installer điền skill và template, chuyển tài liệu BA có sẵn và đổi khóa lock, exclude, trace, hook, doctor) `tests/test_agentkit_prefs.py` (prefs AgentKit: chỉ đặt khóa sai, đoạn YAML khi `ak` từ chối), `tests/test_trace_json.py` (`status --json`, `check --json`, output chữ giữ nguyên) và `tests/test_knowledge.py` (mẫu bản ghi, `knowledge-id`, `lessons-import`). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
 
 ## Giới hạn
 - Hook là rào chắn, không phải ranh giới bảo mật tuyệt đối. Ranh giới thật: sandbox, managed settings, branch protection, environment approval.
