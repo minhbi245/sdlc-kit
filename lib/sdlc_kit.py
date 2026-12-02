@@ -522,6 +522,7 @@ class Kit:
         self.no_ci = no_ci or local
         self.fragment = load_json(os.path.join(KIT, "settings.fragment.json"), {})
         self.ba_docs_override = None
+        self.ba_docs_moved = False
 
     @property
     def settings_rel(self):
@@ -555,10 +556,7 @@ class Kit:
         if docs == current and ba_docs_configured(self.target):
             say("skip", f"Tài liệu BA: {docs}/ (đã đúng)")
             return True
-        existing = ba_docs_content(self.target, current) if docs != current else []
-        if existing:
-            say("err", f"{current}/ đang có tài liệu BA ({', '.join(existing[:5])}{', …' if len(existing) > 5 else ''}); "
-                       "bản này chưa tự chuyển tài liệu sang thư mục mới. Không đổi gì.")
+        if docs != current and not self.move_ba_docs(current, docs):
             return False
         rel = trace.BA_KIT_CONFIG
         lines = [line for line in read_text(self.p(rel)).splitlines() if not trace.DOCS_DIR_LINE.match(line)]
@@ -567,6 +565,108 @@ class Kit:
         if not self.dry:
             say("ok", f"{rel}: docs_dir={docs} (tài liệu BA-Kit và sdlc-kit ghi vào {docs}/)")
         return True
+
+    def ba_docs_moves(self, current, docs):
+        entries = ba_docs_content(self.target, current)
+        entries += [f"{current}/{f}/" for f in kit_trace().features(self.target)
+                    if os.path.isdir(self.p(f"{current}/{f}")) and f"{current}/{f}/" not in entries]
+        moves = []
+        for entry in sorted(entries):
+            src = self.p(entry.rstrip("/"))
+            paths = [src] if os.path.isfile(src) else [os.path.join(d, n) for d, _, names in os.walk(src) for n in names]
+            for path in sorted(paths):
+                rel = os.path.relpath(path, self.target).replace(os.sep, "/")
+                moves.append((rel, docs + rel[len(current):]))
+        return sorted(entries), moves
+
+    def ba_docs_lock_moves(self, current, docs):
+        trace = kit_trace()
+        plans = []
+        for feature in trace.features(self.target):
+            lock = trace.read_lock(self.target, feature)
+            if not lock:
+                continue
+            renamed = {rel: docs + rel[len(current):] for rel in lock.get("files", {}) if rel.startswith(current + "/")}
+            if not renamed:
+                continue
+            mismatched = []
+            for old, new in renamed.items():
+                path = self.p(old) if os.path.isfile(self.p(old)) else self.p(new)
+                if not os.path.isfile(path) or sha(path) != lock["files"][old]:
+                    mismatched.append(old)
+            plans.append((feature, lock, renamed, mismatched))
+        return plans
+
+    def move_ba_docs(self, current, docs):
+        entries, moves = self.ba_docs_moves(current, docs)
+        lock_plans = self.ba_docs_lock_moves(current, docs)
+        if not moves and not lock_plans:
+            return True
+        clashes = [new for _, new in moves if os.path.lexists(self.p(new))]
+        if clashes:
+            say("err", f"{docs}/ đã có file trùng tên với tài liệu BA cần chuyển ({', '.join(clashes[:5])}"
+                       f"{', …' if len(clashes) > 5 else ''}). Không chuyển gì.")
+            return False
+        res = git(self.target, "ls-files", "-z", "--", *[old for old, _ in moves]) if moves else None
+        tracked = [x for x in res.stdout.split("\0") if x] if res is not None and res.returncode == 0 else []
+        if tracked:
+            say("err", f"{len(tracked)} file tài liệu BA đang nằm trong git ({', '.join(tracked[:5])}"
+                       f"{', …' if len(tracked) > 5 else ''}). Không chuyển gì. Tự chuyển bằng git rồi chạy lại "
+                       f"--ba-docs {docs}:")
+            print(f"       mkdir -p {docs}")
+            for entry in entries:
+                print(f"       git mv {entry.rstrip('/')} {docs + entry.rstrip('/')[len(current):]}")
+            return False
+        for entry in entries:
+            count = sum(1 for old, _ in moves if old == entry.rstrip("/") or old.startswith(entry))
+            say("dry" if self.dry else "ok",
+                f"chuyển {entry} → {docs + entry[len(current):]} ({count} file)")
+        for old, new in moves:
+            if self.dry:
+                continue
+            os.makedirs(os.path.dirname(self.p(new)), exist_ok=True)
+            os.replace(self.p(old), self.p(new))
+        if not self.dry:
+            for entry in entries:
+                src = self.p(entry.rstrip("/"))
+                for d, _, _ in sorted(os.walk(src, topdown=False), key=lambda w: -len(w[0])):
+                    if not os.listdir(d):
+                        os.rmdir(d)
+            root = self.p(current)
+            while root != self.target and os.path.isdir(root) and not os.listdir(root):
+                os.rmdir(root)
+                root = os.path.dirname(root)
+        self.move_lock_keys(current, docs, lock_plans)
+        self.ba_docs_moved = True
+        return True
+
+    def move_lock_keys(self, current, docs, lock_plans):
+        trace = kit_trace()
+        who = (git(self.target, "config", "user.name").stdout.strip() or os.environ.get("USER") or "?")
+        for feature, lock, renamed, mismatched in lock_plans:
+            rel = f"intent/{feature}/spec.lock.json"
+            if mismatched:
+                say("warn", f"{rel}: giữ nguyên, {len(mismatched)} file đã đổi so với lúc chốt "
+                            f"({', '.join(mismatched[:3])}); `check` sẽ báo DRIFT, cần chốt lại.")
+                continue
+            if self.dry:
+                say("dry", f"{rel}: đổi {len(renamed)} khóa {current}/ → {docs}/ (hash khớp)")
+                continue
+            lock["files"] = {renamed.get(k, k): v for k, v in lock["files"].items()}
+            self.write_text(rel, json.dumps(lock, indent=2, ensure_ascii=False) + "\n")
+            trace.log_event(self.target, feature, f"- {trace.now_str()} **MOVE** bởi {who}: {current}/ → {docs}/, "
+                                                  f"{len(renamed)} file, hash khớp lúc chốt")
+            say("ok", f"{rel}: đổi {len(renamed)} khóa {current}/ → {docs}/ (hash khớp), ghi MOVE vào lock-log.md")
+
+    def report_moved_locks(self):
+        if not self.ba_docs_moved or self.dry:
+            return
+        trace = kit_trace()
+        for feature in trace.features(self.target):
+            state, _ = trace.check(self.target, feature)
+            if state != "unlocked":
+                say("ok" if state == "locked" else "warn",
+                    f"check {feature}: {'khớp' if state == 'locked' else 'DRIFT, cần chốt lại'}")
 
     def kit_files(self, kind):
         for rel in walk(os.path.join(KIT, kind)):
@@ -1193,6 +1293,7 @@ def cmd_install(args):
     kit.sync_exclude()
     kit.sync_worktree_include()
     kit.migrate_config()
+    kit.report_moved_locks()
     kit.ensure_local_protection()
     kit.set_profile(args.profile)
     jira_mode = "yes" if (args.profile == "company" and args.jira == "auto") else args.jira
@@ -1294,7 +1395,7 @@ def main(argv=None):
                             help="đặt paths.docs của AgentKit (vd docs/_engineering) để không trùng docs/ của BA-Kit")
             sp.add_argument("--ba-docs", metavar="DIR",
                             help="thư mục tài liệu BA-Kit của repo này (ghi docs_dir vào .ba-kit/config; mặc định docs), "
-                                 "vd requirements để tách khỏi docs/ của repo")
+                                 "vd requirements để tách khỏi docs/ của repo; tài liệu BA đang có được chuyển sang")
             sp.add_argument("--jira", choices=["auto", "yes", "no"], default="auto",
                             help="thêm Atlassian MCP vào .mcp.json (auto: khi thấy BA-Kit)")
             sp.add_argument("--jira-url", default=ATLASSIAN_DEFAULT_URL)
