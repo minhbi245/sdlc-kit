@@ -79,17 +79,17 @@
     "tests": "ak-test",
     "app": "auto"
   },
-  "srs_review_path": "docs/{feature}/srs/{feature}-srs-review.md",
+  "srs_review_path": "{docs}/{feature}/srs/{feature}-srs-review.md",
   "trace_sources": [
     "intent/{feature}/intent.md",
     "intent/{feature}/spec.md",
-    "docs/{feature}/srs/**",
-    "docs/{feature}/userstories/**",
-    "docs/{feature}/usecases/**",
-    "docs/{feature}/integration/**",
-    "docs/{feature}/jira/**",
-    "docs/{feature}/analysis/**",
-    "docs/{feature}/design/**",
+    "{docs}/{feature}/srs/**",
+    "{docs}/{feature}/userstories/**",
+    "{docs}/{feature}/usecases/**",
+    "{docs}/{feature}/integration/**",
+    "{docs}/{feature}/jira/**",
+    "{docs}/{feature}/analysis/**",
+    "{docs}/{feature}/design/**",
     "design/{feature}/**"
   ],
   "trace_exclude": [

@@ -97,15 +97,11 @@ SECRET_PATTERNS = [
 # Spec-lock rules are always enforced (not overridable from .sdlc/config.json).
 LOCK_FILE_RE = re.compile(r"^intent/([^/]+)/(spec\.lock\.json|lock-log\.md)$")
 LOCKED_SPEC_RE = re.compile(r"^intent/([^/]+)/spec\.md$")
-BA_SNAPSHOT_RE = re.compile(r"^docs/([^/]+)/srs/ba/")
 HUMAN_ACTION_RE = re.compile(r"sdlc_trace\.py\s+(--root\s+\S+\s+)?(lock|unlock|approve-plan|allow-close)\b")
 CONFIRM_MODES = {"default", "acceptEdits", "plan", "auto"}
 UNSAFE_SHELL_RE = re.compile(r"[$`\\\n\r]")
 BARE_PYTHON_RE = re.compile(r"^python3?(\.\d+)*$")
-HUMAN_ONLY_COMMANDS = [
-    r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bln\b).*docs/\S*/srs/ba/",
-    r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bln\b).*(spec\.lock\.json|lock-log\.md)",
-]
+WRITE_COMMAND = r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bln\b)"
 GATED_DEFAULT = ["ak-plan", "ak-cook"]
 ALWAYS_GATED = {"sdlc-atoz"}
 BUILDS_CODE = {"ak-cook"} | ALWAYS_GATED
@@ -284,9 +280,25 @@ def check_spec_lock(root, rel):
               f"`.sdlc/bin/sdlc_trace.py unlock {m.group(1)} --by <name> --reason <CR-id>` before the spec is edited.")
 
 
+def ba_docs_dir(root):
+    if not os.path.exists(os.path.join(root, ".ba-kit", "config")):
+        return "docs"
+    reader = getattr(load_trace(root), "ba_docs_dir", None)
+    if not reader:
+        return "docs"
+    try:
+        return reader(root)
+    except ValueError as exc:
+        block(f"{exc}. Ask a human to fix .ba-kit/config; edits are blocked until then.")
+
+
+def human_only_patterns(docs):
+    return [rf"{WRITE_COMMAND}.*{re.escape(docs)}/\S*/srs/ba/", rf"{WRITE_COMMAND}.*(spec\.lock\.json|lock-log\.md)"]
+
+
 def check_ba_snapshot(root, rel, tool):
-    """The BA's SRS snapshot (docs/<f>/srs/ba/) is append-only: a new version is a new file."""
-    m = BA_SNAPSHOT_RE.match(rel)
+    """The BA's SRS snapshot ({docs}/<f>/srs/ba/) is append-only: a new version is a new file."""
+    m = re.match(rf"^{re.escape(ba_docs_dir(root))}/([^/]+)/srs/ba/", rel)
     if not m:
         return
     if tool == "Write" and not os.path.exists(os.path.join(root, rel)):
@@ -400,7 +412,7 @@ def load_trace(root):
 
 
 def resolve_feature(root, args, trace):
-    for pattern in (rf"intent/({FEATURE_RE})/", rf"docs/({FEATURE_RE})/"):
+    for pattern in (rf"intent/({FEATURE_RE})/", rf"{re.escape(ba_docs_dir(root))}/({FEATURE_RE})/"):
         m = re.search(pattern, args)
         if m and not m.group(1).startswith("_"):
             return m.group(1)
@@ -513,8 +525,9 @@ def check_secrets(rel, text, cfg):
                   "If this is a false positive, ask a human to add an allow pattern in .sdlc/config.json.")
 
 
-def check_bash(cmd, cfg):
-    for pattern in HUMAN_ONLY_COMMANDS:
+def check_bash(root, cmd, cfg):
+    writes = re.search(WRITE_COMMAND, cmd)
+    for pattern in human_only_patterns(ba_docs_dir(root)) if writes else []:
         if re.search(pattern, cmd):
             block("The lock files and the BA's SRS snapshot are human-owned. Change them through "
                   "`.sdlc/bin/sdlc_trace.py lock|unlock|approve-plan`; new SRS versions come in as new files via "
@@ -662,7 +675,8 @@ def installed_local(root):
 
 def check_local_force_add(roots, cmd):
     if FORCE_ADD_RE.search(cmd) and any(installed_local(r) for r in roots):
-        block("sdlc-kit is installed with --local: its files (intent/, docs/, design/, .sdlc/, CLAUDE.local.md, …) "
+        block(f"sdlc-kit is installed with --local: its files (intent/, {ba_docs_dir(roots[0])}/, design/, .sdlc/, "
+              "CLAUDE.local.md, …) "
               "stay out of git, and `git add -f` would commit them. Stage paths without -f; if the user wants the "
               "kit files in git, they run `install.sh --shared` themselves.")
 
@@ -739,7 +753,7 @@ def main():
             check_secrets(rel, new_content(tool, ti), cfg if r == root else load_config(r))
     elif mode == "pre-bash":
         if tool == "Bash":
-            check_bash(ti.get("command") or "", cfg)
+            check_bash(root, ti.get("command") or "", cfg)
             check_local_force_add(candidate_roots(payload), ti.get("command") or "")
             check_human_action(payload, ti.get("command") or "")
     elif mode == "post-edit":

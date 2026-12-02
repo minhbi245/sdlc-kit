@@ -95,6 +95,7 @@ BA-Kit và AgentKit có thể cài ở scope project (`<repo>/.claude/skills`) h
 | Tùy chọn | Ý nghĩa |
 |---|---|
 | `--agentkit-docs DIR` | đặt `paths.docs` của AgentKit sang thư mục khác (ví dụ `docs/_engineering`) để tách khỏi `docs/` của BA-Kit; chỉ nên dùng khi `docs/` còn trống, vì tài liệu AgentKit đang có ở `docs/` sẽ bị bỏ lại. `ak` không cho đặt khóa này bằng lệnh (từ 3.4) thì installer in đoạn YAML để thêm vào `.agentkit/config.yaml` |
+| `--ba-docs DIR` | đặt thư mục tài liệu BA của repo (ghi `docs_dir=DIR` vào `.ba-kit/config`; mặc định `docs`), ví dụ `requirements` để `docs/` còn lại là tài liệu của repo; khi cài `--local` chỉ thư mục này bị ẩn khỏi git. Từ chối khi `docs/` đã có tài liệu BA. Cần BA-Kit bản đọc `docs_dir`, nếu không skill BA-Kit vẫn ghi vào `docs/` (`doctor.sh` cảnh báo) |
 | `--jira auto\|yes\|no` | thêm Atlassian MCP vào `.mcp.json` (auto: khi thấy BA-Kit; bỏ qua nếu đã có) |
 | `--jira-url URL` | mặc định `https://mcp.atlassian.com/v1/mcp/authv2`; Atlassian có hướng dẫn mới dùng `https://mcp.atlassian.com/v2/mcp`, chọn theo tài liệu hiện hành của Atlassian |
 | `--profile personal\|company` | đặt profile của repo; `company` tự thêm Atlassian MCP |
