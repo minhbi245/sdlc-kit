@@ -175,6 +175,8 @@ Phiên cha (thư mục chính, nhánh feat/<f> đã commit spec-lock)
 | `PreToolUse: Bash` → `pre-bash` | Chặn Claude chạy `sdlc_trace.py lock/unlock` hay xóa/sửa file lock; lệnh release/production; lệnh sửa guardrail. |
 | `PostToolUse` → `post-edit` | Formatter + linter có sẵn; lỗi lint trả về cho Claude sửa ngay. |
 
+Mỗi lệnh hook gọi interpreter ghi trong `.sdlc/python` (installer ghi interpreter đã chạy nó, ví dụ `~/.pyenv/versions/3.13.15/bin/python3`), nên không đi qua shim như pyenv (shim tốn khoảng 150 ms mỗi lần gọi). File thiếu, rỗng hoặc trỏ tới interpreter không còn thì lệnh quay về `python3` trong PATH; `doctor.sh` cảnh báo và chạy lại `install.sh` sẽ ghi lại. File này riêng cho từng máy: chế độ shared đưa nó vào `.gitignore`, `settings.json` không chứa đường dẫn của máy nào. Muốn dùng interpreter khác thì sửa file; `install.sh` giữ đường dẫn còn chạy được.
+
 Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`, `trace_sources`, `trace_exclude`, `srs_review_path`, `jira.default_jql`, …). Luật chốt spec luôn bật, không tắt được từ config.
 
 ## Lưu ý khi chạy ba kit cùng nhau
@@ -189,6 +191,8 @@ Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`
 **Kit quản lý** (theo dõi sha256 trong `.sdlc/manifest.json`):
 `.claude/hooks/sdlc_guard.py` · `.sdlc/bin/sdlc_trace.py` · skills `sdlc-{flow,intake,intent,design-import,srs-review,spec,lesson,release,atoz}` · agents `sdlc-{srs-analyst,policy-reviewer,diagnoser}` · `intent/_template/{intent,spec}.md` · `evals/run.sh` · `.github/workflows/sdlc-{claude-review,evals}.yml`
 
+**Riêng từng máy**: `.sdlc/python` (interpreter cho hook; ghi khi chưa có hoặc đường dẫn cũ hỏng, xóa khi gỡ).
+
 **Của bạn** (chỉ tạo khi chưa có): `.sdlc/config.json` · `REVIEW.md` · `LESSONS.md` · `ops/bands.yaml` · `ops/runbooks/rollback.md` · `.claude/skills/policy-security/` · `evals/tasks/*` · `.github/workflows/sdlc-release.yml`
 
 **Gộp**: `.claude/settings.json` (6 hook, deny `.env`/`secrets/`, `plansDirectory`) · `.mcp.json` (Atlassian) · khối trong `CLAUDE.md` · prefs AgentKit (`paths.plans`, `privacy_block`, `paths.docs` nếu chọn).
@@ -197,7 +201,7 @@ Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`
 `managed/managed-settings.example.json` là điểm xuất phát; chỉnh trước khi dùng. Không bật `allowManagedHooksOnly` trừ khi đã đưa hook sdlc-kit (và hook BA-Kit/AgentKit bạn cần) vào managed settings: khóa này tắt mọi hook trong `.claude/settings.json`.
 
 ## Kiểm thử
-`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor), `tests/test_atoz.py` (cổng `/sdlc-atoz`, cấu hình `verification`) và `tests/test_mcp_guard.py` (ba mức MCP của profile company, `allow-close`). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
+`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor), `tests/test_atoz.py` (cổng `/sdlc-atoz`, cấu hình `verification`), `tests/test_mcp_guard.py` (ba mức MCP của profile company, `allow-close`) và `tests/test_python_path.py` (`.sdlc/python`, quay về `python3`). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
 
 ## Giới hạn
 - Hook là rào chắn, không phải ranh giới bảo mật tuyệt đối. Ranh giới thật: sandbox, managed settings, branch protection, environment approval.
