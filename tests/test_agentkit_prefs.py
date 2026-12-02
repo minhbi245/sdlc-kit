@@ -1,0 +1,96 @@
+"""Kiểm thử prefs AgentKit: chỉ đặt khóa đang sai, in đoạn YAML khi `ak` không cho đặt, giữ cách cũ khi `ak` không resolve được.
+
+  python3 tests/test_agentkit_prefs.py
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+KIT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+fails = 0
+
+STUB_AK = r'''#!/bin/sh
+if [ "$1 $2 $3" = "config prefs resolve" ]; then
+  [ -n "$STUB_RESOLVE_FAIL" ] && { echo "unknown command" >&2; exit 1; }
+  printf '{"schema_version":1,"prefs":%s}\n' "$STUB_PREFS"
+  exit 0
+fi
+if [ "$1 $2 $3" = "config prefs set" ]; then
+  echo "$4=$5" >> "$STUB_LOG"
+  case " $STUB_REFUSE " in *" $4 "*)
+    echo "Error: config prefs: key \"$4\" is not settable" >&2; exit 1;;
+  esac
+  exit 0
+fi
+exit 0
+'''
+
+
+def ok(cond, label, extra=""):
+    global fails
+    fails += not cond
+    print(f"{'PASS' if cond else 'FAIL'} :: {label}" + (f"\n      {extra}" if not cond and extra else ""))
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    stub_bin = os.path.join(tmp, "bin")
+    os.makedirs(stub_bin)
+    with open(os.path.join(stub_bin, "ak"), "w", encoding="utf-8") as fh:
+        fh.write(STUB_AK)
+    os.chmod(os.path.join(stub_bin, "ak"), 0o755)
+    home = os.path.join(tmp, "home")
+    os.makedirs(home)
+    log = os.path.join(tmp, "set.log")
+    base_env = {k: v for k, v in os.environ.items() if k != "XDG_CONFIG_HOME"}
+    base_env.update(HOME=home, PATH=stub_bin + os.pathsep + os.environ["PATH"], STUB_LOG=log)
+    count = 0
+
+    def install(prefs, *args, refuse="", resolve_fail=False):
+        global count
+        count += 1
+        repo = os.path.join(tmp, f"repo{count}")
+        os.makedirs(os.path.join(repo, ".claude", "skills", "ak-plan"))
+        open(os.path.join(repo, ".claude", "skills", "ak-plan", "SKILL.md"), "w").close()
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo)
+        subprocess.run(["git", "config", "core.excludesFile", os.devnull], cwd=repo)
+        if os.path.exists(log):
+            os.remove(log)
+        env = dict(base_env, STUB_PREFS=json.dumps(prefs), STUB_REFUSE=refuse)
+        if resolve_fail:
+            env["STUB_RESOLVE_FAIL"] = "1"
+        r = subprocess.run([os.path.join(KIT_ROOT, "install.sh"), "--local", "--jira", "no", *args],
+                           cwd=repo, capture_output=True, text=True, env=env)
+        calls = open(log, encoding="utf-8").read().split() if os.path.exists(log) else []
+        return r, calls
+
+    r, calls = install({})
+    ok(r.returncode == 0, "cài với prefs mặc định của AgentKit", r.stdout[-1500:])
+    ok(calls == [], "giá trị mặc định đã đúng: không gọi set", calls)
+    ok("AgentKit: paths.plans=plans (đã đúng)" in r.stdout and "AgentKit: privacy_block=true (đã đúng)" in r.stdout,
+       "báo hai khóa đã đúng", r.stdout[-1500:])
+    ok("không đặt được" not in r.stdout, "không còn cảnh báo khi giá trị đã đúng", r.stdout[-1500:])
+
+    r, calls = install({}, "--agentkit-docs", "docs/_engineering",
+                       refuse="paths.docs paths.plans privacy_block")
+    ok(calls == ["paths.docs=docs/_engineering"], "--agentkit-docs: chỉ đặt paths.docs", calls)
+    ok("không đặt được paths.docs=docs/_engineering (đang là docs)" in r.stdout
+       and ".agentkit/config.yaml" in r.stdout and "      paths:\n        docs: docs/_engineering" in r.stdout,
+       "ak từ chối: in đoạn YAML cần thêm", r.stdout[-1500:])
+
+    r, calls = install({"paths": {"plans": "team-plans"}, "privacyBlock": False})
+    ok(sorted(calls) == ["paths.plans=plans", "privacy_block=true"], "khóa đang sai: gọi set", calls)
+    ok("AgentKit: paths.plans=plans (project)" in r.stdout and "AgentKit: privacy_block=true (project)" in r.stdout,
+       "ak nhận set: báo đã đặt", r.stdout[-1500:])
+
+    r, calls = install({}, resolve_fail=True)
+    ok(sorted(calls) == ["paths.plans=plans", "privacy_block=true"], "ak không resolve được: giữ cách cũ, gọi set", calls)
+
+    r, calls = install({}, "--dry-run")
+    ok(calls == [] and "[dry] ak config prefs set" not in r.stdout, "dry-run với giá trị đã đúng: không in lệnh set",
+       r.stdout[-1500:])
+
+print(f"\n{'OK' if fails == 0 else f'{fails} FAIL'}")
+sys.exit(1 if fails else 0)

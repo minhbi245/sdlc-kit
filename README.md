@@ -94,7 +94,7 @@ BA-Kit và AgentKit có thể cài ở scope project (`<repo>/.claude/skills`) h
 
 | Tùy chọn | Ý nghĩa |
 |---|---|
-| `--agentkit-docs DIR` | đặt `paths.docs` của AgentKit sang thư mục khác (ví dụ `docs/_engineering`) vì BA-Kit dùng `docs/` |
+| `--agentkit-docs DIR` | đặt `paths.docs` của AgentKit sang thư mục khác (ví dụ `docs/_engineering`) vì BA-Kit dùng `docs/`. `ak` không cho đặt khóa này bằng lệnh (từ 3.4) thì installer in đoạn YAML để thêm vào `.agentkit/config.yaml` |
 | `--jira auto\|yes\|no` | thêm Atlassian MCP vào `.mcp.json` (auto: khi thấy BA-Kit; bỏ qua nếu đã có) |
 | `--jira-url URL` | mặc định `https://mcp.atlassian.com/v1/mcp/authv2`; Atlassian có hướng dẫn mới dùng `https://mcp.atlassian.com/v2/mcp`, chọn theo tài liệu hiện hành của Atlassian |
 | `--profile personal\|company` | đặt profile của repo; `company` tự thêm Atlassian MCP |
@@ -195,13 +195,13 @@ Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`
 
 **Của bạn** (chỉ tạo khi chưa có): `.sdlc/config.json` · `REVIEW.md` · `LESSONS.md` · `ops/bands.yaml` · `ops/runbooks/rollback.md` · `.claude/skills/policy-security/` · `evals/tasks/*` · `.github/workflows/sdlc-release.yml`
 
-**Gộp**: `.claude/settings.json` (6 hook, deny `.env`/`secrets/`, `plansDirectory`) · `.mcp.json` (Atlassian) · khối trong `CLAUDE.md` · prefs AgentKit (`paths.plans`, `privacy_block`, `paths.docs` nếu chọn).
+**Gộp**: `.claude/settings.json` (6 hook, deny `.env`/`secrets/`, `plansDirectory`) · `.mcp.json` (Atlassian) · khối trong `CLAUDE.md` · prefs AgentKit (`paths.plans`, `privacy_block`, `paths.docs` nếu chọn): installer đọc giá trị hiện có bằng `ak config prefs resolve` và chỉ đặt khóa đang sai.
 
 ## Managed settings
 `managed/managed-settings.example.json` là điểm xuất phát; chỉnh trước khi dùng. Không bật `allowManagedHooksOnly` trừ khi đã đưa hook sdlc-kit (và hook BA-Kit/AgentKit bạn cần) vào managed settings: khóa này tắt mọi hook trong `.claude/settings.json`.
 
 ## Kiểm thử
-`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor), `tests/test_atoz.py` (cổng `/sdlc-atoz`, cấu hình `verification`), `tests/test_mcp_guard.py` (ba mức MCP của profile company, `allow-close`) và `tests/test_python_path.py` (`.sdlc/python`, quay về `python3`). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
+`tests/test_guard.py` (luật hook), `tests/test_lifecycle.py` (vòng đời), `tests/test_worktree.py` (sub-session có worktree), `tests/test_company.py` (profile company, hạng M/L, chặn ghi Jira), `tests/test_detect.py` (phát hiện BA-Kit, AgentKit ở scope project và user), `tests/test_local.py` (chế độ `--local`) `tests/test_default_mode.py` (mặc định cấp user, cảnh báo của doctor), `tests/test_atoz.py` (cổng `/sdlc-atoz`, cấu hình `verification`), `tests/test_mcp_guard.py` (ba mức MCP của profile company, `allow-close`) `tests/test_python_path.py` (`.sdlc/python`, quay về `python3`) và `tests/test_agentkit_prefs.py` (prefs AgentKit: chỉ đặt khóa sai, đoạn YAML khi `ak` từ chối). Cách chạy ghi ở đầu mỗi file. Nếu git toàn cục bỏ qua `docs/` hoặc `.claude` (`core.excludesFile`), repo mẫu cần `git config core.excludesFile /dev/null` trước khi commit, nếu không `test_worktree.py` báo DRIFT giả.
 
 ## Giới hạn
 - Hook là rào chắn, không phải ranh giới bảo mật tuyệt đối. Ranh giới thật: sandbox, managed settings, branch protection, environment approval.
