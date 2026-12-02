@@ -128,5 +128,22 @@ with tempfile.TemporaryDirectory() as tmp:
                  resolve_fail=True)
     ok(split_docs in out, "doctor, ak không resolve được: đọc paths.docs trong khối paths của file", out[-1500:])
 
+    out = doctor({})
+    ok("[info] " + shared_docs in out and "[warn] " + shared_docs not in out,
+       "doctor: docs/ dùng chung chỉ là thông tin, không phải cảnh báo", out[-1500:])
+    docs_dir = os.path.join(repo, "docs")
+    os.makedirs(os.path.join(docs_dir, "feat", "srs"), exist_ok=True)
+    for name in ("OVERVIEW.md", "knowledge-graph.json", os.path.join("feat", "srs", "spec.md")):
+        open(os.path.join(docs_dir, name), "w").close()
+    out = doctor({})
+    ok("--agentkit-docs docs/_engineering" in out and "đã có" not in out,
+       "doctor: docs/ chỉ có file của BA-Kit: vẫn gợi ý tách từ đầu", out[-1500:])
+    for name in ("codebase-summary.md", "system-architecture.md"):
+        open(os.path.join(docs_dir, name), "w").close()
+    out = doctor({})
+    ok("docs/ đã có 2 file tài liệu của repo (codebase-summary.md, system-architecture.md)" in out
+       and "giữ AgentKit ở docs/" in out and "install.sh --agentkit-docs" not in out,
+       "doctor: docs/ đã có tài liệu của repo: khuyên giữ AgentKit ở docs/, không gợi ý dời", out[-1500:])
+
 print(f"\n{'OK' if fails == 0 else f'{fails} FAIL'}")
 sys.exit(1 if fails else 0)

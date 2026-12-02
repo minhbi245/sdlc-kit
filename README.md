@@ -94,7 +94,7 @@ BA-Kit và AgentKit có thể cài ở scope project (`<repo>/.claude/skills`) h
 
 | Tùy chọn | Ý nghĩa |
 |---|---|
-| `--agentkit-docs DIR` | đặt `paths.docs` của AgentKit sang thư mục khác (ví dụ `docs/_engineering`) vì BA-Kit dùng `docs/`. `ak` không cho đặt khóa này bằng lệnh (từ 3.4) thì installer in đoạn YAML để thêm vào `.agentkit/config.yaml` |
+| `--agentkit-docs DIR` | đặt `paths.docs` của AgentKit sang thư mục khác (ví dụ `docs/_engineering`) để tách khỏi `docs/` của BA-Kit; chỉ nên dùng khi `docs/` còn trống, vì tài liệu AgentKit đang có ở `docs/` sẽ bị bỏ lại. `ak` không cho đặt khóa này bằng lệnh (từ 3.4) thì installer in đoạn YAML để thêm vào `.agentkit/config.yaml` |
 | `--jira auto\|yes\|no` | thêm Atlassian MCP vào `.mcp.json` (auto: khi thấy BA-Kit; bỏ qua nếu đã có) |
 | `--jira-url URL` | mặc định `https://mcp.atlassian.com/v1/mcp/authv2`; Atlassian có hướng dẫn mới dùng `https://mcp.atlassian.com/v2/mcp`, chọn theo tài liệu hiện hành của Atlassian |
 | `--profile personal\|company` | đặt profile của repo; `company` tự thêm Atlassian MCP |
@@ -180,7 +180,7 @@ Mỗi lệnh hook gọi interpreter ghi trong `.sdlc/python` (installer ghi inte
 Luật nằm trong `.sdlc/config.json` (`gated_commands`, `gate_require_feature`, `trace_sources`, `trace_exclude`, `srs_review_path`, `jira.default_jql`, …). Luật chốt spec luôn bật, không tắt được từ config.
 
 ## Lưu ý khi chạy ba kit cùng nhau
-- **`docs/`**: BA-Kit ghi toàn bộ tài liệu vào `docs/`; AgentKit mặc định cũng dùng `docs`. Dùng `--agentkit-docs docs/_engineering` để tách; `doctor.sh` cảnh báo nếu chưa tách.
+- **`docs/`**: BA-Kit ghi vào `docs/<tính năng>/` và vài file tổng hợp (`OVERVIEW.md`, `knowledge-graph.json`…); AgentKit mặc định ghi tài liệu chung của repo ở gốc `docs/`. Tên file không trùng nên dùng chung được; `doctor.sh` chỉ báo thông tin. Khi `docs/` đã có tài liệu của repo thì giữ AgentKit ở `docs/`; `--agentkit-docs docs/_engineering` chỉ hợp khi `docs/` còn trống. BA-Kit chưa có tùy chọn đổi thư mục.
 - **Ngữ cảnh**: theo BA-Kit, mô tả skill được nạp vào mọi phiên, nên cài skill không dùng sẽ tốn context. Ba kit cộng lại có nhiều skill: chỉ giữ các skill BA-Kit bạn thật sự dùng (cùng rules, agents, templates, scripts mà skill đó cần).
 - **`.env`**: BA-Kit `/api-test` để secret trong `.env`. sdlc-kit chặn Claude đọc và ghi `.env` (giữ `!.env.example` được phép); bạn tự điền `.env`.
 - **Hook của BA-Kit/AgentKit** nằm trong `.claude/hooks/` và được giữ nguyên khi gộp; `.claude/hooks/**` thuộc `protected_paths` nên Claude không tự sửa chúng.

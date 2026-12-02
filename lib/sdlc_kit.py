@@ -337,6 +337,31 @@ def agentkit_docs_from_config_file(target):
     return None
 
 
+BAKIT_DOCS_ROOT_FILES = {"OVERVIEW.md", "project-dashboard.md", "knowledge-graph.json", "knowledge-graph-index.md",
+                         "jira-sync-log.md", "confluence-sync-log.md"}
+
+
+def repo_docs_files(target):
+    try:
+        names = os.listdir(os.path.join(target, "docs"))
+    except OSError:
+        return []
+    return sorted(n for n in names if not n.startswith(".") and n not in BAKIT_DOCS_ROOT_FILES
+                  and os.path.isfile(os.path.join(target, "docs", n)))
+
+
+def shared_docs_note(own_files):
+    head = ("BA-Kit và AgentKit cùng dùng docs/: BA-Kit ghi vào docs/<tính năng>/ và vài file tổng hợp "
+            "(OVERVIEW.md, knowledge-graph.json…), AgentKit ghi tài liệu chung ở gốc docs/; tên file không trùng.")
+    if own_files:
+        shown = ", ".join(own_files[:4]) + (", …" if len(own_files) > 4 else "")
+        return (f"{head} docs/ đã có {len(own_files)} file tài liệu của repo ({shown}), nên giữ AgentKit ở docs/: "
+                "dời bằng --agentkit-docs sẽ bỏ lại các file này.")
+    return (f"{head} Muốn tách từ đầu khi docs/ còn trống: chạy lại install.sh --agentkit-docs docs/_engineering, "
+            f"hoặc tự thêm vào {AGENTKIT_PROJECT_CONFIG} (gộp với khối có sẵn):\n"
+            + "\n".join("      " + line for line in agentkit_yaml("paths.docs", "docs/_engineering").splitlines()))
+
+
 # ---------------------------------------------------------------- settings merge
 def strip_sdlc_hooks(hooks):
     out = {}
@@ -977,11 +1002,10 @@ def doctor(target):
             say("info", "BA-Kit chỉ có ở scope user: đồng nghiệp, CI và cloud thread không có lệnh BA-Kit.")
         if agentkit_present(ak):
             docs = agentkit_docs_path(target)
-            check(docs and docs.strip("/") != "docs", f"AgentKit ghi docs vào {docs}, tách khỏi docs/ của BA-Kit",
-                  "BA-Kit và AgentKit cùng dùng docs/. Nên tách: chạy lại install.sh --agentkit-docs docs/_engineering, "
-                  f"hoặc tự thêm vào {AGENTKIT_PROJECT_CONFIG} (gộp với khối có sẵn):\n"
-                  + "\n".join("      " + line for line in agentkit_yaml("paths.docs", "docs/_engineering").splitlines()),
-                  "warn")
+            if docs and docs.strip("/") != "docs":
+                say("ok", f"AgentKit ghi docs vào {docs}, tách khỏi docs/ của BA-Kit")
+            else:
+                say("info", shared_docs_note(repo_docs_files(target)))
         check(atlassian_mcp_configured(target), "Atlassian MCP đã cấu hình",
               "Chưa thấy Atlassian MCP: /sdlc-intake và BA-Kit /jira cần nó (install.sh --jira yes)", "warn")
     else:
