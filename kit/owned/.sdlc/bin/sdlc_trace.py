@@ -335,10 +335,32 @@ def now_str():
     return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def front_matter_list(path, key):
+    """List value `key: [a, b]`; `#` starts a comment only after whitespace, so URL fragments survive."""
+    try:
+        text = open(path, encoding="utf-8").read()
+    except OSError:
+        return []
+    m = re.match(r"^---\n(.*?)\n---", text, re.S)
+    v = re.search(rf"^{re.escape(key)}:[ \t]*(.*)$", m.group(1), re.M) if m else None
+    if not v:
+        return []
+    raw = re.sub(r"\s+#.*$", "", v.group(1)).strip().strip("[]")
+    items = (item.strip().strip("'\"") for item in raw.split(","))
+    return [item for item in items if item]
+
+
 def jira_keys(root, feature):
-    raw = (front_matter_value(os.path.join(root, "intent", feature, "intent.md"), "source") or "").strip("[] ")
-    keys = (item.strip().strip("'\"") for item in raw.split(","))
-    return [key for key in keys if key]
+    return front_matter_list(os.path.join(root, "intent", feature, "intent.md"), "source")
+
+
+def design_record(root, feature):
+    inventory = os.path.join(root, ba_docs_dir(root), feature, "design", "design-inventory.md")
+    return {
+        "links": front_matter_list(os.path.join(root, "intent", feature, "intent.md"), "design"),
+        "handoff": os.path.isdir(os.path.join(root, "design", feature, "handoff")),
+        "inventory": os.path.relpath(inventory, root).replace(os.sep, "/") if os.path.exists(inventory) else None,
+    }
 
 
 def lock_record(root, feature, cfg=None):
@@ -365,6 +387,7 @@ def feature_record(root, feature, cfg):
         "lock": lock_record(root, feature, cfg),
         "plan": {"plan_ref": plan_ref(root, feature), "plan_approved": (read_lock(root, feature) or {}).get("plan_approved")},
         "source": jira_keys(root, feature),
+        "design": design_record(root, feature),
         "docs_dir": ba_docs_dir(root),
         "sources": sources(root, feature, cfg),
     }

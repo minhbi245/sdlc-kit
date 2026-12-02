@@ -113,6 +113,8 @@ with tempfile.TemporaryDirectory() as tmp:
        "chưa chốt: lock unlocked, không có sha256", d)
     ok(d.get("plan") == {"plan_ref": None, "plan_approved": None}, "chưa có plan", d)
     ok(d.get("docs_dir") == "docs", "docs_dir mặc định là docs", d)
+    ok(d.get("design") == {"links": [], "handoff": False, "inventory": None},
+       "intent theo mẫu: không có thiết kế, chưa có bundle hay inventory", d)
     ok(d.get("sources") == ["docs/draft-one/srs/draft-one-spec.md", "intent/draft-one/intent.md",
                             "intent/draft-one/spec.md"], "sources trùng với lệnh sources", d)
 
@@ -173,6 +175,27 @@ with tempfile.TemporaryDirectory() as tmp:
     code, data, raw = trace_json(bad, "status", "--json")
     ok(code == 2 and isinstance(data, dict) and "docs_dir" in (data.get("error") or ""),
        "docs_dir hỏng: --json trả {error} và exit 2", raw)
+
+    designed = os.path.join(tmp, "designed")
+    os.makedirs(designed)
+    add_feature(designed, "upd")
+    intent_path = os.path.join(designed, "intent/upd/intent.md")
+    with open(intent_path, encoding="utf-8") as fh:
+        text = fh.read()
+    with open(intent_path, "w", encoding="utf-8") as fh:
+        fh.write(text.replace("design: []", "design: [https://claude.ai/artifact/Q9m#android, 'design/upd/mock.html']", 1))
+    code, data, raw = trace_json(designed, "status", "--json")
+    u = by_feature(data).get("upd", {})
+    ok(code == 0 and u.get("design") == {"links": ["https://claude.ai/artifact/Q9m#android", "design/upd/mock.html"],
+                                         "handoff": False, "inventory": None},
+       "design: link giữ phần #..., comment sau khoảng trắng bị bỏ, chưa có bundle hay inventory", raw)
+    write(designed, "design/upd/handoff/index.html", "<html></html>\n")
+    write(designed, "docs/upd/design/design-inventory.md", "# Inventory\n")
+    code, data, raw = trace_json(designed, "status", "--json")
+    u = by_feature(data).get("upd", {})
+    ok((u.get("design") or {}).get("handoff") is True
+       and (u.get("design") or {}).get("inventory") == "docs/upd/design/design-inventory.md",
+       "design: thấy bundle handoff và đường dẫn inventory", raw)
 
     nested = os.path.join(repo, "intent", "locked-one")
     r = subprocess.run([sys.executable, TRACE, "status", "--json"], cwd=nested, capture_output=True, text=True)

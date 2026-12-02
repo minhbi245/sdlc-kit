@@ -36,7 +36,7 @@ Cần Atlassian MCP đã kết nối (`/mcp` để đăng nhập). Nếu không 
    - Tạo hoặc cập nhật `intent/<feature>/intent.md` từ `intent/_template/intent.md`: `source:` liệt kê key Jira, điền các mục từ ticket, đưa mọi điểm "cần làm rõ" vào "Câu hỏi mở", `status: draft`.
    - Profile company: `srs_owner: ba`; ghi link + version SRS đã chốt và phần việc được giao vào intent. Ticket đã được PO/BA duyệt trên Jira thì ghi `status: accepted` **chỉ khi người dùng xác nhận**, kèm `owner:` là PO/BA trên ticket và `accepted_by:` là người xác nhận. Bước tiếp theo là `/sdlc-srs-import <feature>`.
    - Ticket ghi rõ rủi ro (thanh toán, dữ liệu, bảo mật) → `tier: L` trong intent.
-   - Nếu ticket có link Claude Design: ghi vào intent và nhắc chạy `/sdlc-design-import <feature>`.
+   - Nếu ticket có link Claude Design (hoặc file thiết kế đính kèm): ghi mỗi link một phần tử vào `design:` của intent, giữ nguyên phần `#...` (ví dụ `design: [https://claude.ai/artifact/abc#android]`), và nhắc chạy `/sdlc-design-import <feature>`. Ticket không có thiết kế thì để `design: []`.
    - **GitHub issue của repo này** (mỗi ticket một issue trong mỗi repo có phần việc của ticket): tìm bằng `gh issue list --state all --search "<KEY> in:title" --json number,title,state,url`.
      - Đúng một issue: dùng nó (đã đóng thì báo, không tự mở lại).
      - Chưa có: đề xuất tạo với tiêu đề `<KEY>: <summary>` và body chỉ có link ticket (không dán SRS, spec hay description). **Chỉ tạo khi người dùng đồng ý.** Việc làm thêm trên ticket đã có issue thì ghi comment vào issue đó, không mở issue mới.
