@@ -5,7 +5,7 @@ description: Đọc và lọc ticket Jira qua Atlassian MCP (JQL, filter, sprint
 
 # /sdlc-intake — đọc và lọc ticket Jira (giai đoạn Plan)
 
-`{docs}` là thư mục tài liệu BA của repo: `docs_dir` trong `.ba-kit/config`, mặc định `docs`.
+Thư mục tài liệu BA của repo này: `{docs}/` (`docs_dir` trong `.ba-kit/config`, mặc định `docs`; installer điền lúc cài, đổi `docs_dir` thì chạy lại `install.sh`).
 
 Jira là nơi ticket sống. Bước này chỉ **đọc**. Ghi ngược lên Jira (story, AC, trạng thái) là việc của BA-Kit `/jira`, có cổng duyệt riêng, và chỉ làm sau khi SRS xong.
 

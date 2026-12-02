@@ -5,7 +5,7 @@ description: Nhập SRS do BA công ty viết trên Confluence, đúng version B
 
 # /sdlc-srs-import — bản chụp SRS của BA (profile company)
 
-`{docs}` là thư mục tài liệu BA của repo: `docs_dir` trong `.ba-kit/config`, mặc định `docs`.
+Thư mục tài liệu BA của repo này: `{docs}/` (`docs_dir` trong `.ba-kit/config`, mặc định `docs`; installer điền lúc cài, đổi `docs_dir` thì chạy lại `install.sh`).
 
 SRS thuộc về BA. Bản chụp là bằng chứng "mình code theo đúng version nào": `sdlc_trace.py lock` băm nó, và khi BA ra version mới thì bản chụp mới làm spec báo DRIFT.
 

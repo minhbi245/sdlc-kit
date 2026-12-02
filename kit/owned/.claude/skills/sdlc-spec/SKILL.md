@@ -5,7 +5,7 @@ description: Viết spec kỹ thuật cho một tính năng từ SRS đã qua re
 
 # /sdlc-spec — spec kỹ thuật sẵn sàng chốt
 
-`{docs}` là thư mục tài liệu BA của repo: `docs_dir` trong `.ba-kit/config`, mặc định `docs`.
+Thư mục tài liệu BA của repo này: `{docs}/` (`docs_dir` trong `.ba-kit/config`, mặc định `docs`; installer điền lúc cài, đổi `docs_dir` thì chạy lại `install.sh`).
 
 Spec là cầu nối giữa tài liệu BA và code: nó **trỏ tới** FR/US/AC/màn hình thay vì chép lại, và thêm thiết kế kỹ thuật, dữ liệu, kiểm chứng, rollback.
 

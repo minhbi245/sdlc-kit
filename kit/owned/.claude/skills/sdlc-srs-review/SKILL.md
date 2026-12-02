@@ -5,7 +5,7 @@ description: Phân tích SRS trước khi chốt spec. SRS tự viết (profile 
 
 # /sdlc-srs-review — phân tích SRS trước khi chốt spec
 
-`{docs}` là thư mục tài liệu BA của repo: `docs_dir` trong `.ba-kit/config`, mặc định `docs`.
+Thư mục tài liệu BA của repo này: `{docs}/` (`docs_dir` trong `.ba-kit/config`, mặc định `docs`; installer điền lúc cài, đổi `docs_dir` thì chạy lại `install.sh`).
 
 ## Chọn chế độ
 Chạy `.sdlc/bin/sdlc_trace.py status` và xem cột `srs` của tính năng (hoặc `srs_owner` trong intent, mặc định theo `profile` trong `.sdlc/config.json`):

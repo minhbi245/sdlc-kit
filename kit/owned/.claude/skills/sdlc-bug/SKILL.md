@@ -5,7 +5,7 @@ description: Phân loại và bắt đầu sửa một bug - đọc ticket Jira,
 
 # /sdlc-bug — phân làn và sửa bug
 
-`{docs}` là thư mục tài liệu BA của repo: `docs_dir` trong `.ba-kit/config`, mặc định `docs`.
+Thư mục tài liệu BA của repo này: `{docs}/` (`docs_dir` trong `.ba-kit/config`, mặc định `docs`; installer điền lúc cài, đổi `docs_dir` thì chạy lại `install.sh`).
 
 Gate chung của mọi làn: **test tái hiện lỗi đang fail được commit trước, rồi mới sửa code.** Hook khóa file test đã commit trên nhánh `fix/*` và `hotfix/*`.
 

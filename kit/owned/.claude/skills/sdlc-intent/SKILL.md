@@ -5,7 +5,7 @@ description: Ghi một ý tưởng hoặc yêu cầu thành intent.md có versio
 
 # /sdlc-intent — giai đoạn Plan
 
-`{docs}` là thư mục tài liệu BA của repo: `docs_dir` trong `.ba-kit/config`, mặc định `docs`.
+Thư mục tài liệu BA của repo này: `{docs}/` (`docs_dir` trong `.ba-kit/config`, mặc định `docs`; installer điền lúc cài, đổi `docs_dir` thì chạy lại `install.sh`).
 
 Mục tiêu: một `intent.md` ngắn, đúng, mà product owner có thể sửa và duyệt. Không viết spec, không viết code.
 

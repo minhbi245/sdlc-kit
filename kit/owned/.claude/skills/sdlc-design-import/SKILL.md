@@ -5,7 +5,7 @@ description: Nhận bản thiết kế từ Claude Design (handoff bundle, lện
 
 # /sdlc-design-import — đưa thiết kế Claude Design vào phân tích (không code)
 
-`{docs}` là thư mục tài liệu BA của repo: `docs_dir` trong `.ba-kit/config`, mặc định `docs`.
+Thư mục tài liệu BA của repo này: `{docs}/` (`docs_dir` trong `.ba-kit/config`, mặc định `docs`; installer điền lúc cài, đổi `docs_dir` thì chạy lại `install.sh`).
 
 Lệnh "Handoff to Claude Code" của Claude Design thường mặc định để Claude Code **bắt tay vào code ngay**. Trong quy trình này, thiết kế phải đi qua phân tích SRS và chốt spec trước. Vì vậy skill này chỉ **nhận và phân tích**, không sửa code ứng dụng.
 

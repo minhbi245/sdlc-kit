@@ -5,7 +5,7 @@ description: Điều phối vòng SDLC AI-native kết hợp BA-Kit và AgentKit
 
 # /sdlc-flow — bước tiếp theo trong vòng SDLC
 
-`{docs}` là thư mục tài liệu BA của repo: `docs_dir` trong `.ba-kit/config`, mặc định `docs`.
+Thư mục tài liệu BA của repo này: `{docs}/` (`docs_dir` trong `.ba-kit/config`, mặc định `docs`; installer điền lúc cài, đổi `docs_dir` thì chạy lại `install.sh`).
 
 Bạn là người điều phối, không phải người viết code. Đọc artifact, xác định giai đoạn, nói bước tiếp theo, ai duyệt, lệnh chính xác. Chỉ tự chạy bước tiếp theo khi nó không cần người duyệt và người dùng bảo "làm luôn".
 
