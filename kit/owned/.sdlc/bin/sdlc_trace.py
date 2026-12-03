@@ -12,9 +12,16 @@ Lệnh:
   sdlc_trace.py status [--json]                bảng trạng thái mọi tính năng (--json: cho sdlc-pilot và script)
   sdlc_trace.py sources <feature>              liệt kê file nguồn sẽ được chốt
   sdlc_trace.py check [--json] [<feature>]     0 = đã chốt và khớp, 1 = drift, 2 = chưa chốt
-  sdlc_trace.py lock <feature> --by "Tên"      CHỈ NGƯỜI chạy (hook chặn Claude): chốt spec
+  sdlc_trace.py lock <feature> --by "Tên" [--autopilot[=push,pr,...]]
+                                               CHỈ NGƯỜI chạy (hook hỏi người): chốt spec; --autopilot cấp quyền
+                                               để /sdlc-atoz tự chạy tới PR không hỏi lại
   sdlc_trace.py unlock <feature> --by "Tên" --reason "CR-12 ..."   mở khóa để sửa (sau /cr)
   sdlc_trace.py approve-plan <feature> --by "Tên"   CHỈ NGƯỜI chạy: duyệt plan (bắt buộc với hạng L)
+  sdlc_trace.py plan-review <feature> --report <file>   hạng L có quyền plan-review: ghi review plan tự động
+                                               (Verdict PASS) thay cho approve-plan
+  sdlc_trace.py knowledge-verify <id> --before <commit> --after <commit>
+                                               kích hoạt bài học khi check.sh fail ở --before và pass ở --after
+  sdlc_trace.py checks [--json]                chạy check.sh của mọi bài học active, deterministic
   sdlc_trace.py knowledge-id                   in một id mới (K-<ULID>) cho bản ghi trong knowledge/
   sdlc_trace.py lessons-import                 người chạy một lần: chép các mục LESSONS.md thành bản ghi knowledge/
 
@@ -27,6 +34,10 @@ Lock ghi intent/<feature>/spec.lock.json và nhật ký intent/<feature>/lock-lo
 """
 import datetime
 import fnmatch
+import shutil
+import signal
+import subprocess
+import tempfile
 import glob
 import json
 import os
@@ -64,6 +75,12 @@ LESSON_HEAD_RE = re.compile(r"^#{2} (\d{4}-\d{2}-\d{2})\s*[—-]\s*(.+?)\s*$")
 LESSON_ITEM_RE = re.compile(r"^- \*\*(.+?):\*\*\s*(.*)$")
 LESSON_LABELS = {"Chuyện gì xảy ra": "what", "Ảnh hưởng": "impact", "Nguyên nhân gốc": "cause",
                  "Phát hiện thế nào": "detected", "Đã sửa": "fixed", "Phòng ngừa": "prevention", "Link": "link"}
+AUTOPILOT_GRANTS = ("push", "pr", "qa-comment", "qa-transition", "plan-review")
+DEFAULT_AUTOPILOT_GRANTS = ["push", "pr", "qa-comment", "qa-transition"]
+CHECK_TIMEOUT = 600
+CHECK_REF_RE = re.compile(r"^evals/tasks/[^/]+/check\.sh$")
+PASSING_VERDICTS = ("PASS", "PASS-WITH-NOTES")
+EVIDENCE_HEAD = H2 + " evidence_note"
 EVAL_REF_RE = re.compile(r"evals/tasks/[^\s`;,]+")
 URL_RE = re.compile(r"https?://[^\s`;,)]+")
 
@@ -363,6 +380,57 @@ def design_record(root, feature):
     }
 
 
+class BadGrant(ValueError):
+    pass
+
+
+def autopilot_grants(value, cfg, tier):
+    if value is None:
+        return [], []
+    if value in ("", "default"):
+        wanted = list((cfg.get("autopilot") or {}).get("default_grants") or DEFAULT_AUTOPILOT_GRANTS)
+    else:
+        wanted = [g.strip() for g in value.split(",") if g.strip()]
+    unknown = [g for g in wanted if g not in AUTOPILOT_GRANTS]
+    if unknown or not wanted:
+        raise BadGrant(f"quyền --autopilot không hợp lệ: {', '.join(unknown) or '(trống)'} "
+                       f"(chọn trong {', '.join(AUTOPILOT_GRANTS)})")
+    grants = list(dict.fromkeys(wanted))
+    notes = []
+    if tier == "M" and "plan-review" in grants:
+        grants.remove("plan-review")
+        notes.append("hạng M duyệt plan cùng lần chốt, bỏ quyền plan-review")
+    return grants, notes
+
+
+def plan_review_path(root, feature):
+    return os.path.join(root, "intent", feature, "plan-review.json")
+
+
+def drop_plan_review(root, feature):
+    if os.path.exists(plan_review_path(root, feature)):
+        os.remove(plan_review_path(root, feature))
+
+
+def auto_plan_review(root, feature, lock):
+    if "plan-review" not in ((lock or {}).get("autopilot") or {}).get("grants", []):
+        return None
+    try:
+        with open(plan_review_path(root, feature), encoding="utf-8") as fh:
+            record = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    plan = os.path.join(root, record.get("plan") or "")
+    report = os.path.join(root, record.get("report") or "")
+    if record.get("plan") != plan_ref(root, feature) or not os.path.isfile(plan) or sha(plan) != record.get("sha256"):
+        return None
+    if record.get("lock") != sha(lock_path(root, feature)) or record.get("verdict") not in PASSING_VERDICTS:
+        return None
+    if not record.get("report") or not os.path.isfile(report):
+        return None
+    return record
+
+
 def lock_record(root, feature, cfg=None):
     state, det = check(root, feature, cfg)
     lock = det.get("lock") or {}
@@ -370,6 +438,7 @@ def lock_record(root, feature, cfg=None):
         "state": state, "sha256": sha(lock_path(root, feature)) if lock else None,
         "locked_by": lock.get("locked_by"), "locked_at": lock.get("locked_at"),
         "changed": det.get("changed", []), "added": det.get("added", []), "removed": det.get("removed", []),
+        "autopilot": lock.get("autopilot"),
     }
 
 
@@ -407,6 +476,85 @@ def status_row(rec):
             rec["srs_review"]["verdict"] or "-", rec["spec"]["status"] or "-", state, plan)
 
 
+def unquote(value):
+    return (value or "").strip().strip("'\"")
+
+
+def knowledge_records(root):
+    base = os.path.join(root, KNOWLEDGE_DIR)
+    if not os.path.isdir(base):
+        return []
+    found = []
+    for name in sorted(os.listdir(base)):
+        path = os.path.join(base, name)
+        if name.endswith(".md") and not name.startswith("_") and os.path.isfile(path):
+            found.append((path, {k: unquote(front_matter_value(path, k)) for k in
+                                 ("id", "status", "check_type", "check_ref", "verified_after")}))
+    return found
+
+
+def check_script(root, check_ref):
+    ref = check_ref.rstrip("/")
+    rel = ref if ref.endswith(".sh") else ref + "/check.sh"
+    path = os.path.realpath(os.path.join(root, rel))
+    inside = path == os.path.join(os.path.realpath(root), rel)
+    return (path, rel) if CHECK_REF_RE.match(rel) and inside and os.path.isfile(path) else (None, rel)
+
+
+def stop_group(proc):
+    for sig, wait in ((signal.SIGTERM, 5), (signal.SIGKILL, None)):
+        try:
+            os.killpg(proc.pid, sig)
+        except ProcessLookupError:
+            pass
+        try:
+            proc.communicate(timeout=wait)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def run_check(script, cwd, timeout):
+    proc = subprocess.Popen(["bash", script], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, start_new_session=True)
+    try:
+        out, _ = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        stop_group(proc)
+        return None, f"quá {timeout}s"
+    return proc.returncode, out.strip()[-400:]
+
+
+def git_out(root, *args):
+    res = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True)
+    return res.stdout.strip() if res.returncode == 0 else None
+
+
+def check_at_commit(root, commit, script, timeout):
+    base = tempfile.mkdtemp(prefix="sdlc-verify-")
+    tree = os.path.join(base, "tree")
+    try:
+        if git_out(root, "worktree", "add", "--detach", "--quiet", tree, commit) is None:
+            return None, f"không tạo được worktree tại {commit}"
+        return run_check(script, tree, timeout)
+    finally:
+        git_out(root, "worktree", "remove", "--force", tree)
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def append_evidence(path, line):
+    text = open(path, encoding="utf-8").read()
+    start = text.find(EVIDENCE_HEAD)
+    if start < 0:
+        text = text.rstrip("\n") + f"\n\n{EVIDENCE_HEAD}\n\n{line}\n"
+    else:
+        nxt = text.find("\n" + H2 + " ", start + len(EVIDENCE_HEAD))
+        end = len(text) if nxt < 0 else nxt + 1
+        text = text[:end].rstrip("\n") + f"\n\n{line}\n" + ("\n" + text[end:] if nxt >= 0 else "")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
 # ---------------------------------------------------------------- commands
 def cmd_knowledge_id(_root, _args):
     print(knowledge_id())
@@ -435,6 +583,82 @@ def cmd_lessons_import(root, _args):
     print(f"Đã nhập {created}/{len(entries)} mục từ {LESSONS_FILE} thành bản ghi `proposed`. {LESSONS_FILE} giữ nguyên; "
           "đọc lại từng bản ghi (scope, stage, search_context) trước khi kích hoạt.")
     return 0
+
+
+def cmd_knowledge_verify(root, args):
+    match = [(p, fm) for p, fm in knowledge_records(root) if fm["id"] == args.id]
+    if not match:
+        print(f"[err] Không có bản ghi {args.id} trong {KNOWLEDGE_DIR}/.")
+        return 1
+    path, fm = match[0]
+    rel = os.path.relpath(path, root)
+    if fm["status"] not in ("proposed", "active"):
+        print(f"[err] {rel}: status {fm['status'] or '?'}; chỉ kiểm bản ghi proposed hoặc active.")
+        return 1
+    if fm["check_type"] != "deterministic":
+        print(f"[err] {rel}: check_type {fm['check_type'] or '?'}; chỉ bài học có check deterministic mới tự kích hoạt.")
+        return 1
+    script, script_rel = check_script(root, fm["check_ref"])
+    if not script:
+        print(f"[err] {rel}: check_ref phải trỏ tới evals/tasks/<slug>/check.sh có trong repo; đang là {script_rel}.")
+        return 1
+    commits = {}
+    for label, ref in (("before", args.before), ("after", args.after)):
+        commits[label] = git_out(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+        if not commits[label]:
+            print(f"[err] --{label} {ref} không phải commit.")
+            return 1
+    if commits["before"] == commits["after"]:
+        print("[err] --before và --after là cùng một commit.")
+        return 1
+    timeout = int((load_cfg(root).get("autopilot") or {}).get("check_timeout_sec") or CHECK_TIMEOUT)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    rc_before, out_before = check_at_commit(root, commits["before"], script, timeout)
+    rc_after, out_after = check_at_commit(root, commits["after"], script, timeout)
+    short = {k: v[:12] for k, v in commits.items()}
+    if rc_before in (None, 0) or rc_after != 0:
+        why = []
+        if rc_before is None:
+            why.append(f"ở {short['before']} check không chạy xong ({out_before})")
+        elif rc_before == 0:
+            why.append(f"check đã pass ở {short['before']}, nên không chứng minh được lỗi")
+        if rc_after is None:
+            why.append(f"ở {short['after']} check không chạy xong ({out_after})")
+        elif rc_after != 0:
+            why.append(f"check còn fail ở {short['after']} (exit {rc_after}): {out_after}")
+        print(f"[err] {rel}: không kích hoạt; " + "; ".join(why) + ". Bản ghi giữ nguyên.")
+        return 1
+    stamp = now_str()
+    set_front_matter(path, {"status": "active", "verified_before": commits["before"],
+                            "verified_after": commits["after"], "verified_at": json.dumps(stamp),
+                            "updated_at": json.dumps(stamp)})
+    append_evidence(path, f"Kiểm tự động {stamp}: {script_rel} fail ở {short['before']} (exit {rc_before}), "
+                          f"pass ở {short['after']}.")
+    print(f"[ok] {rel}: active (check fail ở {short['before']}, pass ở {short['after']}).")
+    return 0
+
+
+def cmd_checks(root, args):
+    timeout = int((load_cfg(root).get("autopilot") or {}).get("check_timeout_sec") or CHECK_TIMEOUT)
+    rows = []
+    for path, fm in knowledge_records(root):
+        if fm["status"] != "active" or fm["check_type"] != "deterministic":
+            continue
+        script, script_rel = check_script(root, fm["check_ref"])
+        rc, out = run_check(script, root, timeout) if script else (None, f"không thấy {script_rel}")
+        rows.append({"id": fm["id"], "record": os.path.relpath(path, root).replace(os.sep, "/"),
+                     "check": script_rel, "passed": rc == 0, "output": "" if rc == 0 else out})
+    failed = [r for r in rows if not r["passed"]]
+    if args.json:
+        print_json({"checks": rows, "failed": len(failed)})
+    elif not rows:
+        print("Không có check nào: chưa có bài học active với check_type deterministic.")
+    else:
+        for r in rows:
+            print(f"[{'ok' if r['passed'] else 'FAIL'}] {r['id']} {r['check']}"
+                  + ("" if r["passed"] else f"\n    {r['output']}"))
+        print(f"{len(rows) - len(failed)}/{len(rows)} check pass.")
+    return 1 if failed else 0
 
 
 def cmd_status(root, args):
@@ -516,6 +740,11 @@ def cmd_lock(root, args):
         if not ba_snapshot_files(root, f):
             problems.append(f"SRS của BA: chưa có bản chụp trong {ba_docs_dir(root)}/{f}/srs/ba/ (chạy /sdlc-srs-import)")
     tier = feature_tier(root, f, cfg)
+    try:
+        grants, grant_notes = autopilot_grants(args.autopilot, cfg, tier)
+    except BadGrant as exc:
+        print(f"[err] {exc}")
+        return 1
     if problems and not args.override:
         print("[err] Chưa chốt được:")
         for p in problems:
@@ -536,16 +765,24 @@ def cmd_lock(root, args):
     if tier == "M" and ref:
         # Tier M: the human reads spec and plan in one sitting; locking approves the plan too.
         data["plan_approved"] = {"plan": ref, "by": args.by, "at": stamp, "with_lock": True}
+    if grants:
+        data["autopilot"] = {"grants": grants, "tickets": jira_keys(root, f), "by": args.by, "at": stamp}
+    drop_plan_review(root, f)
     with open(lock_path(root, f), "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
-    extra = f" — override: {args.override}" if args.override else ""
+    extra = (f" — override: {args.override}" if args.override else "") + \
+        (f" — autopilot: {', '.join(grants)}" if grants else "")
     log_event(root, f, f"- {stamp} **LOCK** bởi {args.by}: {len(files)} file, SRS review {verdict or '-'}{extra}"
                        + (f" — {args.note}" if args.note else ""))
     print(f"[ok] Đã chốt spec {f} (hạng {tier}, SRS: {'BA ' + data['srs_version'] if owner == 'ba' else 'tự viết'}): "
           f"{len(files)} file nguồn. "
           + ("Kit cài --local: intent/ chỉ nằm trên máy này, không commit." if installed_local(root)
              else f"Commit: git add intent/{f} && git commit -m \"spec-lock: {f}\""))
+    for note in grant_notes:
+        print(f"[warn] {note}")
+    if grants:
+        print(f"     Tự chạy: /sdlc-atoz {f} không hỏi lại; được phép {', '.join(grants)}.")
     if data.get("plan_approved"):
         print(f"     Plan {ref} được duyệt cùng lần chốt (hạng M). Bước tiếp theo: /ak-cook {ref} --tdd")
     elif tier == "L":
@@ -576,12 +813,49 @@ def cmd_approve_plan(root, args):
     return 0
 
 
+def cmd_plan_review(root, args):
+    f = args.feature
+    if not SLUG_RE.match(f):
+        print(f"[err] Tên tính năng không hợp lệ: {f}")
+        return 1
+    state, det = check(root, f)
+    if state != "locked":
+        print(f"[err] {f}: spec {'chưa chốt' if state == 'unlocked' else 'đang DRIFT'}.")
+        return 1
+    if "plan-review" not in (det["lock"].get("autopilot") or {}).get("grants", []):
+        print(f"[err] {f}: lock không cấp quyền plan-review; người duyệt plan bằng approve-plan.")
+        return 1
+    ref = plan_ref(root, f)
+    if not ref or not os.path.isfile(os.path.join(root, ref)):
+        print(f"[err] {f}: chưa có plan ({ref or 'intent/' + f + '/plan-ref.md trống'}).")
+        return 1
+    report = os.path.join(root, args.report)
+    if not os.path.isfile(report):
+        print(f"[err] Không thấy report {args.report}.")
+        return 1
+    m = VERDICT_RE.search(open(report, encoding="utf-8").read())
+    verdict = m.group(1).upper() if m else None
+    if verdict not in PASSING_VERDICTS:
+        print(f"[err] Report {args.report}: Verdict {verdict or 'không có'}; plan chưa qua review, dừng để người quyết.")
+        return 1
+    stamp = now_str()
+    record = {"plan": ref, "sha256": sha(os.path.join(root, ref)), "lock": sha(lock_path(root, f)), "verdict": verdict,
+              "report": os.path.relpath(report, root).replace(os.sep, "/"), "at": stamp}
+    with open(plan_review_path(root, f), "w", encoding="utf-8") as fh:
+        json.dump(record, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    log_event(root, f, f"- {stamp} **PLAN REVIEW** tự động: {ref}, {verdict} ({record['report']})")
+    print(f"[ok] Plan {ref} của {f} qua review tự động ({verdict}). Bước tiếp theo: /ak-cook {ref} --tdd")
+    return 0
+
+
 def cmd_unlock(root, args):
     f = args.feature
     if not read_lock(root, f):
         print(f"[skip] {f} chưa chốt.")
         return 0
     os.remove(lock_path(root, f))
+    drop_plan_review(root, f)
     spec = os.path.join(root, "intent", f, "spec.md")
     if os.path.exists(spec):
         set_front_matter(spec, {"status": "draft", "locked": "-"})
@@ -615,32 +889,45 @@ def main(argv=None):
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", help="gốc repo (mặc định: tự tìm)")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    st = sub.add_parser("status")
+    st = sub.add_parser("status", allow_abbrev=False)
     st.add_argument("--json", action="store_true", help="in JSON cho sdlc-pilot và script")
-    s = sub.add_parser("sources")
+    s = sub.add_parser("sources", allow_abbrev=False)
     s.add_argument("feature")
-    c = sub.add_parser("check")
+    c = sub.add_parser("check", allow_abbrev=False)
     c.add_argument("feature", nargs="?")
     c.add_argument("--json", action="store_true", help="in JSON cho sdlc-pilot và script")
-    lk = sub.add_parser("lock"); lk.add_argument("feature"); lk.add_argument("--by", required=True)
+    lk = sub.add_parser("lock", allow_abbrev=False); lk.add_argument("feature"); lk.add_argument("--by", required=True)
     lk.add_argument("--note"); lk.add_argument("--override", help="chốt dù chưa đủ điều kiện, ghi lý do")
-    ap_ = sub.add_parser("approve-plan")
+    lk.add_argument("--autopilot", nargs="?", const="default", metavar="QUYỀN",
+                    help=f"cho /sdlc-atoz tự chạy tới PR; quyền phẩy ({', '.join(AUTOPILOT_GRANTS)}), "
+                         "bỏ trống = autopilot.default_grants")
+    ap_ = sub.add_parser("approve-plan", allow_abbrev=False)
     ap_.add_argument("feature")
     ap_.add_argument("--by", required=True)
     ap_.add_argument("--plan", help="đường dẫn plan (mặc định: intent/<feature>/plan-ref.md)")
-    u = sub.add_parser("unlock"); u.add_argument("feature"); u.add_argument("--by", required=True)
+    u = sub.add_parser("unlock", allow_abbrev=False); u.add_argument("feature"); u.add_argument("--by", required=True)
     u.add_argument("--reason", required=True, help="ví dụ: CR-12 đổi rule giảm giá")
-    ac = sub.add_parser("allow-close", help="profile company: mở Done/Cancel của một ticket Jira cho Claude (vẫn hỏi người)")
+    ac = sub.add_parser("allow-close", allow_abbrev=False, help="profile company: mở Done/Cancel của một ticket Jira cho Claude (vẫn hỏi người)")
     ac.add_argument("key", help="ví dụ ZT-123")
     ac.add_argument("--to", required=True, choices=["done", "cancel"])
     ac.add_argument("--evidence", required=True, help="link comment QA xác nhận OK hoặc quyết định Cancel")
     ac.add_argument("--by", required=True)
-    sub.add_parser("knowledge-id", help="in một id mới cho bản ghi tri thức")
-    sub.add_parser("lessons-import", help="chép các mục LESSONS.md thành bản ghi proposed trong knowledge/")
+    pr_ = sub.add_parser("plan-review", allow_abbrev=False, help="hạng L có quyền plan-review: ghi review plan tự động thay approve-plan")
+    pr_.add_argument("feature")
+    pr_.add_argument("--report", required=True, help="report review plan có dòng `Verdict: PASS`")
+    kv = sub.add_parser("knowledge-verify", allow_abbrev=False, help="kích hoạt bài học khi check fail trước, pass sau khi sửa")
+    kv.add_argument("id")
+    kv.add_argument("--before", required=True, help="commit trước khi sửa, thường là commit thêm test tái hiện lỗi")
+    kv.add_argument("--after", required=True, help="commit đã sửa")
+    ck = sub.add_parser("checks", allow_abbrev=False, help="chạy check.sh của mọi bài học active, deterministic")
+    ck.add_argument("--json", action="store_true")
+    sub.add_parser("knowledge-id", allow_abbrev=False, help="in một id mới cho bản ghi tri thức")
+    sub.add_parser("lessons-import", allow_abbrev=False, help="chép các mục LESSONS.md thành bản ghi proposed trong knowledge/")
     args = ap.parse_args(argv)
     root = find_root(args.root)
     command = {"status": cmd_status, "sources": cmd_sources, "check": cmd_check, "lock": cmd_lock,
                "unlock": cmd_unlock, "approve-plan": cmd_approve_plan, "allow-close": cmd_allow_close,
+               "plan-review": cmd_plan_review, "knowledge-verify": cmd_knowledge_verify, "checks": cmd_checks,
                "knowledge-id": cmd_knowledge_id, "lessons-import": cmd_lessons_import}[args.cmd]
     try:
         return command(root, args)

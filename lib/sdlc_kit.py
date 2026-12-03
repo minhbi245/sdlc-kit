@@ -1080,6 +1080,24 @@ def run_guard(target, mode, payload):
     return res.returncode, res.stderr.strip()
 
 
+def knowledge_counts(target):
+    base = os.path.join(target, "knowledge")
+    counts = {"proposed": 0, "verified": 0, "manual": 0}
+    if not os.path.isdir(base):
+        return counts
+    for name in os.listdir(base):
+        if not name.endswith(".md") or name.startswith("_"):
+            continue
+        m = re.match(r"^---\n(.*?)\n---", read_text(os.path.join(base, name)), re.S)
+        fields = dict(re.findall(r"^([\w-]+):\s*([^#\n]*)", m.group(1), re.M)) if m else {}
+        status = fields.get("status", "").strip().strip("'\"")
+        if status == "proposed":
+            counts["proposed"] += 1
+        elif status == "active":
+            counts["verified" if fields.get("verified_after", "").strip().strip("'\"") else "manual"] += 1
+    return counts
+
+
 def doctor(target):
     target = os.path.realpath(target)
     kit = Kit(target)
@@ -1189,6 +1207,10 @@ def doctor(target):
               f"self-test LỖI: cổng /ak-cook không chặn (exit {code})")
         code, _ = run_guard(target, "pre-bash", {"tool_name": "Bash", "tool_input": {"command": ".sdlc/bin/sdlc_trace.py lock x --by y"}})
         check(code == 2, "self-test: Claude không tự chốt spec được", f"self-test LỖI: lệnh lock không bị chặn (exit {code})")
+    lessons = knowledge_counts(target)
+    if any(lessons.values()):
+        say("info", f"Bài học: {lessons['proposed']} proposed, {lessons['verified']} active có bằng chứng "
+                    f"(knowledge-verify), {lessons['manual']} active do người kích hoạt")
 
     try:
         profile = load_json(os.path.join(target, ".sdlc", "config.json"), {}).get("profile", "personal")

@@ -97,8 +97,12 @@ SECRET_PATTERNS = [
 # Spec-lock rules are always enforced (not overridable from .sdlc/config.json).
 LOCK_FILE_RE = re.compile(r"^intent/([^/]+)/(spec\.lock\.json|lock-log\.md)$")
 LOCKED_SPEC_RE = re.compile(r"^intent/([^/]+)/spec\.md$")
+KNOWLEDGE_FILE_RE = re.compile(r"^knowledge/[^/]+\.md$")
+PLAN_REVIEW_RE = re.compile(r"^intent/([^/]+)/plan-review\.json$")
+COPY_COMMANDS = {"cp", "mv", "ln", "install", "rsync", "ditto"}
+VERIFIED_KEYS = ("verified_before", "verified_after", "verified_at")
 HUMAN_ACTION_RE = re.compile(r"sdlc_trace\.py\s+(--root\s+\S+\s+)?(lock|unlock|approve-plan|allow-close)\b")
-HUMAN_RECORD_RE = re.compile(r"sdlc_trace|spec[.?*\[\]]+lock|lock-log[.?*\[\]]|jira-close[.?*\[\]]")
+HUMAN_RECORD_RE = re.compile(r"sdlc_trace|spec[.?*\[\]]+lock|lock-log[.?*\[\]]|jira-close[.?*\[\]]|plan-review[.?*\[\]]")
 READ_ONLY_COMMANDS = {
     "cat", "head", "tail", "ls", "wc", "grep", "egrep", "fgrep", "rg", "jq", "diff", "cmp", "stat", "file",
     "test", "[", "echo", "printf", "cd", "pwd", "true", "shasum", "sha256sum", "md5", "md5sum", "readlink",
@@ -107,6 +111,15 @@ READ_ONLY_COMMANDS = {
 GIT_READ_ONLY = {"add", "blame", "cat-file", "commit", "diff", "grep", "log", "ls-files", "ls-tree", "rev-parse",
                  "show", "status"}
 TRACE_READ_ACTIONS = {"check", "status", "sources", "knowledge-id"}
+AGENT_TRACE_ACTIONS = {"plan-review", "knowledge-verify", "checks"}
+FLAG_OPTIONS = {"json"}
+GRANT_PHRASES = {
+    "push": "push the branch of feature `{feature}` (never main)",
+    "pr": "open the PR (Refs, not Closes)",
+    "qa-comment": "post the QA build note on {tickets} from the template",
+    "qa-transition": "move {tickets} to the waiting-for-test status (never Done or Cancel)",
+    "plan-review": "accept an automated plan review in place of approve-plan",
+}
 SHELL_SEPARATORS = {";", "&&", "||", "|", "&", "(", ")"}
 HUMAN_MANUAL = ("Ask the user to run `.sdlc/bin/sdlc_trace.py lock|unlock|approve-plan <feature> --by <name>` "
                 "(or `allow-close <KEY>` for a Jira Done/Cancel) in their own terminal.")
@@ -292,6 +305,103 @@ def check_spec_lock(root, rel):
               f"`.sdlc/bin/sdlc_trace.py unlock {m.group(1)} --by <name> --reason <CR-id>` before the spec is edited.")
 
 
+def front_matter_lines(text):
+    lines = (text or "").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return []
+    found = []
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        m = re.match(r"^\s*([A-Za-z_][\w-]*)\s*:\s*([^#]*)", line)
+        if m:
+            found.append((m.group(1), m.group(2).strip().strip("'\"")))
+    return found
+
+
+def front_matter(text):
+    fields = {}
+    for key, value in front_matter_lines(text):
+        fields.setdefault(key, value)
+    return fields
+
+
+def edited_text(path, tool, ti):
+    if tool == "Write":
+        return ti.get("content") or ""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError:
+        text = ""
+    edits = [ti] if tool == "Edit" else ti.get("edits") or []
+    for e in edits:
+        old, new = e.get("old_string") or "", e.get("new_string") or ""
+        if old:
+            text = text.replace(old, new) if e.get("replace_all") else text.replace(old, new, 1)
+    return text
+
+
+def check_knowledge_status(root, rel, tool, ti):
+    if tool not in ("Edit", "Write", "MultiEdit") or not KNOWLEDGE_FILE_RE.match(rel):
+        return
+    path = os.path.join(root, rel)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            before = front_matter(fh.read())
+    except OSError:
+        before = {}
+    new_text = edited_text(path, tool, ti)
+    after = front_matter(new_text)
+    keys = [k for k, _ in front_matter_lines(new_text)]
+    duplicated = [k for k in ("status",) + VERIFIED_KEYS if keys.count(k) > 1]
+    activates = after.get("status") == "active" and before.get("status") != "active"
+    changed = [k for k in VERIFIED_KEYS if (before.get(k) or "") != (after.get(k) or "")]
+    if activates or changed or duplicated:
+        what = ("sets `status: active`" if activates else
+                f"changes `{'`, `'.join(changed)}`" if changed else
+                f"repeats `{'`, `'.join(duplicated)}` in the front matter")
+        block(f"This edit {what} in `{rel}`. A lesson becomes active only through "
+              "`.sdlc/bin/sdlc_trace.py knowledge-verify <id> --before <commit> --after <commit>`, which proves its "
+              "check fails before the fix and passes after it. Without that evidence, leave it `proposed` and ask "
+              "the user to activate it by hand.")
+
+
+def check_plan_review_record(rel):
+    m = PLAN_REVIEW_RE.match(rel)
+    if m:
+        block(f"`{rel}` is the automated plan review record for `{m.group(1)}`. Only "
+              f"`.sdlc/bin/sdlc_trace.py plan-review {m.group(1)} --report <report>` writes it, after the report "
+              "says `Verdict: PASS` or `PASS-WITH-NOTES`.")
+
+
+def knowledge_sources_only(seg):
+    args = [t for t in seg[1:] if not t.startswith("-")]
+    return len(args) >= 2 and all(a.startswith("knowledge/") for a in args[:-1])
+
+
+def check_knowledge_bash(payload, cmd):
+    if "knowledge/" not in cmd:
+        return
+    marks = re.search(r"\bactive\b|verified_", cmd)
+    segments = shell_segments(cmd)
+    if segments is None:
+        unsafe = marks or re.search(r">\s*['\"]?\S*knowledge/", cmd)
+    else:
+        unsafe = False
+        for seg in segments:
+            if not any("knowledge/" in t for t in seg) or read_only_segment(payload, seg):
+                continue
+            copies = seg[0] in COPY_COMMANDS and not knowledge_sources_only(seg)
+            if marks or copies or seg[0] in ("git", "tee", "dd"):
+                unsafe = True
+    if unsafe:
+        block("This command would write into a knowledge record in a way that can set `status: active` or "
+              "`verified_*`. Lessons become active only through "
+              "`.sdlc/bin/sdlc_trace.py knowledge-verify <id> --before <commit> --after <commit>`. Edit records with "
+              "the Edit or Write tool, leave them `proposed`, and ask the user to activate them by hand otherwise.")
+
+
 def ba_docs_dir(root):
     if not os.path.exists(os.path.join(root, ".ba-kit", "config")):
         return "docs"
@@ -325,7 +435,24 @@ def close_approval(root, key, kind):
     return record if record.get("to") == kind else None
 
 
-def check_transition(root, guard, ti):
+def granted_qa_transition(root, cfg, key, name):
+    pattern = (cfg.get("autopilot") or {}).get("qa_transition")
+    trace = load_trace(root)
+    try:
+        if not pattern or not trace or not re.search(pattern, name):
+            return False
+        for feature in trace.features(root):
+            state, det = trace.check(root, feature)
+            auto = (det.get("lock") or {}).get("autopilot") or {}
+            if state == "locked" and "qa-transition" in auto.get("grants", []) \
+                    and key in [k.upper() for k in auto.get("tickets") or []]:
+                return True
+    except Exception:
+        return False
+    return False
+
+
+def check_transition(root, guard, ti, cfg):
     key = str(ti.get("issueIdOrKey") or "?").upper()
     if ti.get("sprintId") is not None or ti.get("assignToBacklog"):
         block(f"Company profile: moving `{key}` into a sprint or the backlog is sprint planning, which belongs "
@@ -337,6 +464,8 @@ def check_transition(root, guard, ti):
     extra = f" It also sets {', '.join(sorted(k for k in ('fields', 'update') if ti.get(k)))}." \
         if ti.get("fields") or ti.get("update") else ""
     closing = re.search(guard.get("closing_transitions") or "(?!)", name)
+    if not closing and not extra and granted_qa_transition(root, cfg, key, name):
+        return
     if not closing:
         ask(f"Move Jira `{key}` through transition `{name}`.{extra} Approve only for a ticket you own.")
     kind = "cancel" if re.search(r"(?i)cancel|reject", name) else "done"
@@ -390,7 +519,7 @@ def check_mcp(root, tool, ti, cfg):
     if guard.get("allow") and re.search(guard["allow"], action):
         return
     if TRANSITION_ACTION.search(action):
-        check_transition(root, guard, inputs)
+        check_transition(root, guard, inputs, cfg)
         return
     if CREATE_ISSUE_ACTION.search(action):
         check_create_issue(guard, inputs)
@@ -477,6 +606,15 @@ def gate(root, cfg, name, args, who):
               f"and /sdlc-spec, then a human runs `.sdlc/bin/sdlc_trace.py lock {feature} --by <name>`. "
               "Check with `/sdlc-flow " + feature + "`.")
     approval = det["lock"].get("plan_approved")
+    if name in BUILDS_CODE and tier == "L" and not approval and hasattr(trace, "auto_plan_review") \
+            and trace.auto_plan_review(root, feature, det["lock"]):
+        return
+    if name in BUILDS_CODE and tier == "L" and not approval and "plan-review" in \
+            ((det["lock"].get("autopilot") or {}).get("grants") or []):
+        block(f"/{name} blocked: `{feature}` is tier L and its lock delegates plan approval to an automated review, "
+              "but no passing review matches the current plan. Run `/ak-plan red-team` and the risk reviewers on "
+              f"the plan, write a report with `Verdict: PASS`, then `.sdlc/bin/sdlc_trace.py plan-review {feature} "
+              "--report <file>`. If the review blocks, stop and ask the user.")
     if name in BUILDS_CODE and tier == "L" and not approval:
         block(f"/{name} blocked: `{feature}` is tier L, so its plan needs its own approval. After reading the plan, "
               f"a human runs `.sdlc/bin/sdlc_trace.py approve-plan {feature} --by <name>`.")
@@ -595,13 +733,19 @@ def parse_trace_call(payload, tokens):
     if not tokens:
         return None
     action, positional, options = tokens[0], [], {}
-    rest = iter(tokens[1:])
-    for tok in rest:
-        if tok.startswith("--"):
-            name, eq, value = tok[2:].partition("=")
-            options[name] = value if eq else next(rest, "")
-        else:
+    rest = tokens[1:]
+    i = 0
+    while i < len(rest):
+        tok = rest[i]
+        i += 1
+        if not tok.startswith("--"):
             positional.append(tok)
+            continue
+        name, eq, value = tok[2:].partition("=")
+        if not eq and name not in FLAG_OPTIONS and i < len(rest) and not rest[i].startswith("-"):
+            value = rest[i]
+            i += 1
+        options[name] = value
     return root, action, positional, options
 
 
@@ -618,6 +762,27 @@ def describe_feature(trace, root, feature):
         return ""
 
 
+def autopilot_summary(trace, root, feature, options):
+    if "autopilot" not in options:
+        return ""
+    if not trace or not hasattr(trace, "autopilot_grants"):
+        return " Autopilot was requested, but this sdlc_trace.py cannot record it."
+    try:
+        cfg = trace.load_cfg(root)
+        grants, notes = trace.autopilot_grants(options["autopilot"], cfg, trace.feature_tier(root, feature, cfg))
+        keys = ", ".join(f"`{k}`" for k in trace.jira_keys(root, feature)) or "the feature's ticket"
+    except getattr(trace, "BadGrant", ValueError):
+        allowed = ", ".join(getattr(trace, "AUTOPILOT_GRANTS", ()))
+        return f" Autopilot: `{options['autopilot']}` is not a valid grant list (allowed: {allowed}); the lock will refuse it."
+    except Exception:
+        return " Autopilot was requested, but its grants could not be read."
+    dropped = " plan-review is dropped: a tier M lock approves the plan itself." if notes else ""
+    if not grants:
+        return f" Autopilot: no grant left.{dropped}"
+    phrases = "; ".join(GRANT_PHRASES[g].format(tickets=keys, feature=feature) for g in grants)
+    return f" Autopilot: /sdlc-atoz then runs without asking again, and may {phrases}.{dropped}"
+
+
 def human_action_summary(root, action, positional, options):
     target = positional[0] if positional else "?"
     by = options.get("by") or "?"
@@ -632,8 +797,8 @@ def human_action_summary(root, action, positional, options):
                     plan = f" Locking also approves plan `{ref}` (tier M)."
             except Exception:
                 pass
-        return (f"Lock the spec of `{target}` as {by}.{describe_feature(trace, root, target)}{extra}{plan} "
-                "Approve only after you have read the spec.")
+        return (f"Lock the spec of `{target}` as {by}.{describe_feature(trace, root, target)}{extra}{plan}"
+                f"{autopilot_summary(trace, root, target, options)} Approve only after you have read the spec.")
     if action == "approve-plan":
         plan = options.get("plan") or ""
         if not plan and trace:
@@ -708,8 +873,12 @@ def check_human_records(payload, cmd):
     segments = shell_segments(cmd)
     if segments and all(read_only_segment(payload, s) for s in segments):
         return
+    if segments and len(segments) == 1:
+        call = parse_trace_call(payload, list(segments[0]))
+        if call and call[1] in AGENT_TRACE_ACTIONS:
+            return
     block("This command names a human-owned record (`intent/<f>/spec.lock.json`, `intent/<f>/lock-log.md`, "
-          "`.sdlc/jira-close.json`) or `sdlc_trace`, and it is not read-only. Read the records with cat, head, jq, "
+          "`.sdlc/jira-close.json`, `intent/<f>/plan-review.json`) or `sdlc_trace`, and it is not read-only. Read the records with cat, head, jq, "
           "grep or git diff/log/show, and run `.sdlc/bin/sdlc_trace.py check|status|sources` as a plain call. "
           "Interpreters, git checkout/restore and other writes on these names are blocked, so locks stay a human "
           "decision. " + HUMAN_MANUAL)
@@ -799,6 +968,8 @@ def main():
             rcfg = cfg if r == root else load_config(r)
             check_spec_lock(r, rel)
             check_ba_snapshot(r, rel, tool)
+            check_knowledge_status(r, rel, tool, ti)
+            check_plan_review_record(rel)
             check_protected(rel, rcfg)
             check_test_lock(r, rel, rcfg)
         if pairs:
@@ -810,6 +981,7 @@ def main():
             check_local_force_add(candidate_roots(payload), ti.get("command") or "")
             check_human_action(payload, ti.get("command") or "")
             check_human_records(payload, ti.get("command") or "")
+            check_knowledge_bash(payload, ti.get("command") or "")
     elif mode == "post-edit":
         if tool not in EDIT_TOOLS:
             return
