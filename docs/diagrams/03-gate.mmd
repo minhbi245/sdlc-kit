@@ -13,8 +13,12 @@ flowchart TD
   T -->|"Không"| PASS3(["Cho chạy"])
   T -->|"Có"| A{"Plan đã duyệt?<br/>(/sdlc-atoz: và chưa sửa sau đó)"}
   A -->|"Có"| PASS4(["Cho chạy"])
-  A -->|"Không"| B3(["Chặn: người chạy approve-plan"])
+  A -->|"Không"| G{"Lock cấp plan-review?"}
+  G -->|"Không"| B3(["Chặn: người chạy approve-plan"])
+  G -->|"Có"| RV{"plan-review.json PASS,<br/>khớp sha256 của plan?"}
+  RV -->|"Có"| PASS5(["Cho chạy"])
+  RV -->|"Không"| B4(["Chặn: chạy review tự động<br/>rồi sdlc_trace.py plan-review"])
   classDef ok fill:#E3FCEF,stroke:#36B37E,color:#172B4D
   classDef no fill:#FFEBE6,stroke:#FF5630,color:#172B4D
-  class PASS1,PASS2,PASS3,PASS4 ok
-  class B0,B1,B2,B3 no
+  class PASS1,PASS2,PASS3,PASS4,PASS5 ok
+  class B0,B1,B2,B3,B4 no
