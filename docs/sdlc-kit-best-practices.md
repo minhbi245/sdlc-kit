@@ -44,13 +44,15 @@ Nguyên tắc xuyên suốt: Claude chuẩn bị, người chốt. Mọi thứ �
 
 ## 4. Giao trọn bằng `/sdlc-atoz`
 
-Dùng khi spec đã chốt và muốn agent tự chạy tới PR với một lần Confirm.
+Dùng khi spec đã chốt và muốn agent tự chạy tới PR với một lần Confirm, hoặc không hỏi lần nào khi lock có `--autopilot`.
 
 - **Hợp đồng là spec.** Brief lấy từ spec, Done means là các AC. AC mơ hồ thì dừng và đi `/cr`; Edit ở bước Confirm chỉ đổi cách chạy, không đổi phạm vi.
 - **Bảng kiểm chứng trước khi chạy.** `verification.tests` (mặc định `ak-test`) luôn chạy; `verification.app` là `auto`, `required` hoặc `off`. Hạng L coi như `required`: AC người dùng nhìn thấy cần bằng chứng từ skill `verify-<app>`.
 - **Hạng L chạy đúng plan đã duyệt.** Cần đổi plan thì dừng để người duyệt lại.
+- **Chế độ tự chạy: người quyết một lần lúc lock.** `sdlc_trace.py lock <f> --by "<Tên>" --autopilot` cấp mặc định `push`, `pr`, `qa-comment`, `qa-transition`; đọc hộp xác nhận trước khi cho phép, vì nó nêu từng quyền. Cấp ít hơn bằng `--autopilot=push,pr`. Hạng L chỉ thêm `plan-review` khi chấp nhận để review tự động thay mình duyệt plan. Agent vẫn dừng hỏi khi DRIFT, cần đổi phạm vi, cần quyết định sản phẩm, review plan báo `BLOCKED`, hoặc cần thao tác chưa được cấp. Merge, Done/Cancel và `unlock` luôn là của người.
+- **Lỗi gặp khi chạy để lại bài học.** Agent sửa, ghi bài học và `check.sh`; bài học tự `active` chỉ khi `knowledge-verify` chứng minh check fail trước, pass sau khi sửa.
 - **Song song có giới hạn.** Tối đa 2 đến 3 phiên con, mỗi phiên một tính năng đã chốt, luôn có worktree. Phân tích (BA-Kit) chạy tuần tự ở phiên cha.
-- **Xong nghĩa là có bằng chứng.** Mỗi AC có lệnh test và kết quả, hoặc artifact của `verify-<app>`; review cô lập sạch; `sdlc_trace.py check` không DRIFT.
+- **Xong nghĩa là có bằng chứng.** Mỗi AC có lệnh test và kết quả, hoặc artifact của `verify-<app>`; review cô lập sạch; `sdlc_trace.py check` không DRIFT; `sdlc_trace.py checks` exit 0.
 
 ## 5. Profile company: từ ticket tới Done
 
@@ -121,7 +123,7 @@ Dùng khi spec đã chốt và muốn agent tự chạy tới PR với một l�
 1. Sáng: `sprint-tasks` cho nền tảng của mình; chọn 1 đến 2 ticket theo thứ tự: bug PROD hoặc High, việc đã hết phụ thuộc, việc của mình đang chặn người khác.
 2. Trước khi nhận việc: xem việc đang dở có chạm cùng file không. Việc gần xong và đã được approve thì merge trước, việc chưa push thì rebase sau.
 3. Trong ngày: `/sdlc-flow <f>` khi không nhớ bước tiếp theo; `sdlc_trace.py status` cho toàn cảnh.
-4. Sau sự cố hoặc lỗi lặp lại: `/sdlc-lesson` để ghi bài học thành bản ghi `proposed` trong `knowledge/`, kèm eval; người kích hoạt.
+4. Sau sự cố hoặc lỗi lặp lại: `/sdlc-lesson` để ghi bài học thành bản ghi `proposed` trong `knowledge/`, kèm eval; bài học có test tái hiện thì `knowledge-verify` kích hoạt khi check fail trước, pass sau, còn lại người kích hoạt.
 5. Cuối ngày: cập nhật `plans/STATUS.md`, một dòng trạng thái cho mỗi việc đang mở.
 
 ## 8. Xử lý khi bị chặn

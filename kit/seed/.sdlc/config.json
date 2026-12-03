@@ -75,6 +75,18 @@
     "ak-cook"
   ],
   "gate_require_feature": false,
+  "autopilot": {
+    "default_grants": [
+      "push",
+      "pr",
+      "qa-comment",
+      "qa-transition"
+    ],
+    "qa_transition": "(?i)^\\s*(ready for (test|qa)|waiting for (test|qa)|request[- ]?test|to test)\\s*$",
+    "qa_comment_template": "{ticket}: bản sửa đã merge ({pr}), có trong build {build}. Cách test lại: {retest}",
+    "dogfood": true,
+    "check_timeout_sec": 600
+  },
   "verification": {
     "tests": "ak-test",
     "app": "auto"

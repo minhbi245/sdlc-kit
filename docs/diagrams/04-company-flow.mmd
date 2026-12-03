@@ -11,12 +11,12 @@ flowchart TD
     A6 --> A3
   end
   subgraph Build["3. Chốt và build"]
-    B1["/sdlc-spec"] --> B2[["Người: lock<br/>(hạng L: + approve-plan)"]]
-    B2 --> B3["/sdlc-atoz &lt;f&gt;: một lần Confirm<br/>nhãn in progress → in review → done"]
+    B1["/sdlc-spec"] --> B2[["Người: lock, có thể kèm --autopilot<br/>(hạng L: + approve-plan hoặc quyền plan-review)"]]
+    B2 --> B3["/sdlc-atoz &lt;f&gt;: một lần Confirm (--autopilot: không hỏi)<br/>nhãn in progress → in review → done"]
     B3 --> B4["PR: Refs ZT-NNN, Refs #N<br/>→ review → merge → nhãn shipped"]
   end
   subgraph Release["4. QA và đóng"]
-    R1["Build QA + comment build"] --> R2["Transition Request-Test<br/>(hộp xác nhận)"]
+    R1["Build QA + comment build<br/>(qa-comment: theo mẫu, không hỏi)"] --> R2["Transition Request-Test<br/>(hộp xác nhận; qa-transition: không hỏi)"]
     R2 --> R3{"QA kết luận"}
     R3 -->|"OK"| R4[["Người: allow-close --to done<br/>--evidence link QA"]]
     R4 --> R5["Transition Done (hộp xác nhận)<br/>→ đóng issue"]
