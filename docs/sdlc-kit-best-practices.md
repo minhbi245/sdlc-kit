@@ -61,7 +61,8 @@ Dùng khi spec đã chốt và muốn agent tự chạy tới PR với một l�
 ### Phân tích và hỏi BA
 
 - Chụp SRS đúng version BA đã chốt (`/sdlc-srs-import`); bản chụp trong `{docs}/<f>/srs/ba/` chỉ thêm, không sửa. BA ra version mới thì import thêm bản mới.
-- `/sdlc-srs-review` chế độ readiness so SRS với description ticket, thiết kế và code hiện có, rồi ghi `{docs}/<f>/analysis/questions-for-ba.md`. Mỗi câu hỏi trích đúng mục SRS và version, nêu lý do, đưa 2 đến 3 phương án, đánh dấu câu nào chặn việc code.
+- `/sdlc-srs-review` nêu lại phạm vi bằng lời thường trước và chờ bạn xác nhận. Hiểu sai phạm vi thì sửa ở đây, trước khi tốn công phân tích.
+- `/sdlc-srs-review` chế độ readiness so SRS với description ticket, thiết kế và code hiện có, rồi ghi `{docs}/<f>/analysis/questions-for-ba.md`. Câu hỏi về hệ thống hiện có (code đang làm gì, ràng buộc DB, API) được tự trả lời bằng code hoặc probe chỉ đọc, ghi kèm bằng chứng trong file review; file câu hỏi chỉ giữ quyết định nghiệp vụ. Mỗi câu hỏi trích đúng mục SRS và version, nêu lý do, đưa 2 đến 3 phương án, đánh dấu câu nào chặn việc code.
 - **Tag BA đúng người.** Comment đăng dạng HTML, mở đầu bằng mention. `accountId` lấy từ `ba_contact` trong `.sdlc/config.json`, rồi từ tác giả comment chốt SRS, cuối cùng mới tra theo tên và hỏi người xác nhận. Tra theo tên có thể ra nhiều người (ví dụ "Peter Huynh" ra cả "Dennis Huynh"), nên điền sẵn `ba_contact` cho mỗi repo:
 
   ```json

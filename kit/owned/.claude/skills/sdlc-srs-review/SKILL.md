@@ -19,11 +19,16 @@ Chạy `.sdlc/bin/sdlc_trace.py status` và xem cột `srs` của tính năng (h
 - `.claude/skills/policy-*/SKILL.md`. Chế độ readiness: thêm **code hiện có** liên quan (chỉ đọc) — thứ BA không nhìn thấy.
 
 ## Các bước chung
-1. **BA-Kit `/gap <feature>`** để có ma trận truy vết. Chế độ readiness: nếu BA-Kit cần SRS ở định dạng của nó, chạy `/srs <feature>` **chỉ để chuẩn hóa** bản chụp của BA (không thêm yêu cầu, ghi rõ nguồn là bản chụp + version), rồi `/gap`, `/user-flow`, `/erd`, `/api-map` khi cần hiểu luồng và dữ liệu.
-2. **Subagent `sdlc-srs-analyst`** với danh sách file, để có lượt đánh giá độc lập.
-3. **Kiểm tra** theo bảng của chế độ (dưới).
-4. **Phân mức**: BLOCKER (không thể chốt spec), MAJOR (nên giải quyết trước khi chốt), MINOR.
-5. **Ghi `{docs}/<feature>/srs/<feature>-srs-review.md`** với dòng `Verdict:` chính xác (`sdlc_trace.py lock` đọc dòng này): BLOCKER > 0 → `BLOCKED`; chỉ MAJOR/MINOR → `PASS-WITH-NOTES`; không có gì đáng kể → `PASS`. Chế độ readiness: dòng `SRS:` ghi đường dẫn bản chụp đã review; `lock` từ chối khi đó không phải bản chụp mới nhất trong `{docs}/<feature>/srs/ba/`, nên mỗi lần import version mới phải review lại.
+1. **Nêu lại bằng lời thường, trước mọi phân tích.** Đọc đầu vào rồi viết tối đa 6 dòng, không dùng mã FR: ai gặp vấn đề gì, kết quả mong muốn, phần việc lần này gồm gì (readiness: chỉ phần được giao; phần của người khác ghi là phụ thuộc), và điều không làm. Hỏi người dùng bằng hộp lựa chọn: **Đúng** / **Sửa**. Sửa thì viết lại theo góp ý rồi hỏi lại; chưa có câu Đúng thì chưa sang bước sau. Ghi bản đã xác nhận vào mục "Hiểu phạm vi" của file review, kèm người xác nhận và ngày. Chạy lại review trên cùng nguồn SRS (cùng bản chụp ở readiness, cùng git sha ở review) mà mục này đã được xác nhận thì dùng lại, không hỏi lại.
+2. **BA-Kit `/gap <feature>`** để có ma trận truy vết. Chế độ readiness: nếu BA-Kit cần SRS ở định dạng của nó, chạy `/srs <feature>` **chỉ để chuẩn hóa** bản chụp của BA (không thêm yêu cầu, ghi rõ nguồn là bản chụp + version), rồi `/gap`, `/user-flow`, `/erd`, `/api-map` khi cần hiểu luồng và dữ liệu.
+3. **Subagent `sdlc-srs-analyst`** với danh sách file, để có lượt đánh giá độc lập.
+4. **Kiểm tra** theo bảng của chế độ (dưới).
+5. **Tự trả lời trước khi hỏi.** Xếp mỗi điểm chưa rõ vào một trong hai loại:
+   - **Sự thật về hệ thống hiện có** (code đang làm gì, ràng buộc DB, API đang trả gì, dữ liệu hiện có ra sao, đoạn code hiện tại nhanh hay chậm): tự trả lời bằng cách đọc code, schema, hoặc chạy một probe chỉ đọc ở local/dev (test tạm, script đọc, query `SELECT`). Không ghi vào dữ liệu dùng chung, không chạm production. Ghi câu trả lời và bằng chứng (`file:dòng`, lệnh và kết quả) vào mục "Đã tự trả lời" của file review. Kết quả trái với SRS thì nó thành câu hỏi nghiệp vụ dạng "SRS ghi X, hệ thống hiện làm Y, theo bên nào?". Bằng chứng không đủ để trả lời thì giữ là câu hỏi và ghi vì sao.
+   - **Quyết định nghiệp vụ** (quy tắc, ưu tiên, câu chữ, hành vi mong muốn mà hệ thống hiện có không quyết định được): hỏi BA (readiness) hoặc người dùng, BA-Kit `/meet` (review). Không đoán.
+   Chỉ câu hỏi quyết định nghiệp vụ chưa có trả lời mới được tính là BLOCKER vì câu hỏi.
+6. **Phân mức**: BLOCKER (không thể chốt spec), MAJOR (nên giải quyết trước khi chốt), MINOR.
+7. **Ghi `{docs}/<feature>/srs/<feature>-srs-review.md`** với dòng `Verdict:` chính xác (`sdlc_trace.py lock` đọc dòng này): BLOCKER > 0 → `BLOCKED`; chỉ MAJOR/MINOR → `PASS-WITH-NOTES`; không có gì đáng kể → `PASS`. Chế độ readiness: dòng `SRS:` ghi đường dẫn bản chụp đã review; `lock` từ chối khi đó không phải bản chụp mới nhất trong `{docs}/<feature>/srs/ba/`, nên mỗi lần import version mới phải review lại.
 
 ## Chế độ review (SRS tự viết)
 | Nhóm | Câu hỏi |
@@ -48,7 +53,7 @@ Mục tiêu: **phần mình nhận đã đủ rõ để code và test chưa** �
 | Mâu thuẫn | SRS ↔ ticket, SRS ↔ thiết kế, SRS ↔ **code hiện có** (hành vi hiện tại, ràng buộc DB, API đang dùng) |
 | Ảnh hưởng kỹ thuật | Migration dữ liệu cũ, tương thích ngược, hiệu năng, phụ thuộc team khác |
 Đầu ra thêm:
-- **`{docs}/<feature>/analysis/questions-for-ba.md`**: mỗi câu hỏi trích đúng đoạn SRS (mã + version), nêu vì sao cần, đưa 2–3 phương án nếu có thể, đánh dấu câu nào chặn việc code.
+- **`{docs}/<feature>/analysis/questions-for-ba.md`**: chỉ gồm câu hỏi quyết định nghiệp vụ (bước 5); mỗi câu hỏi trích đúng đoạn SRS (mã + version), nêu vì sao cần, đưa 2–3 phương án nếu có thể, đánh dấu câu nào chặn việc code.
 - **AC đề xuất** cho chỗ thiếu (có thể dùng `/ac`) ghi trong file câu hỏi, gắn nhãn "đề xuất, chờ BA duyệt".
 - Comment Jira gửi BA: soạn sẵn từ file câu hỏi; **chỉ đăng khi người dùng đồng ý**. Đăng bằng `contentFormat: "html"`, mở đầu bằng mention BA: `<p><span data-type="mention" data-user-id="<accountId>">@<Tên></span> ...</p>`. Lấy `accountId` theo thứ tự: `ba_contact.account_id` trong `.sdlc/config.json`; người chốt SRS ghi trong intent hoặc `{docs}/<feature>/jira/snapshot.md`; cuối cùng tra `lookupJiraAccountId` theo `ba_contact.name` (hoặc tên người dùng nêu) và **hỏi người dùng xác nhận đúng người** (tra theo tên có thể ra nhiều người). Không tự đặt `accountId`; chưa xác định được thì viết `@<Tên>` dạng chữ thường và báo người dùng. Bản nháp trình người dùng hiện tên và `accountId` sẽ được tag. Không sửa story/AC/trạng thái trên Jira hay trang Confluence (profile company: hook chặn).
 - Câu hỏi chặn chưa được BA trả lời → `BLOCKED`. BA trả lời trong comment → ghi câu trả lời (link comment) vào file câu hỏi, chạy lại. BA sửa trang → `/sdlc-srs-import` version mới, chạy lại.
@@ -61,6 +66,14 @@ Verdict: PASS | PASS-WITH-NOTES | BLOCKED
 Phạm vi (readiness): FR-.. , AC-.. · Phụ thuộc: ...
 Tóm tắt: <2–3 dòng>
 
+## Hiểu phạm vi
+<bản nêu lại bằng lời thường, tối đa 6 dòng>
+Xác nhận: <tên> · YYYY-MM-DD
+
+## Đã tự trả lời
+| Câu hỏi | Trả lời | Bằng chứng (file:dòng, lệnh và kết quả) |
+|---|---|---|
+
 ## Phát hiện
 | ID | Mức | Nhóm | Vị trí | Vấn đề | Đề xuất / câu hỏi / lệnh |
 |---|---|---|---|---|---|
@@ -69,4 +82,4 @@ Tóm tắt: <2–3 dòng>
 | Jira | FR | US / AC | Màn hình | Kiểm chứng dự kiến |
 |---|---|---|---|---|
 ```
-Bàn giao: kết luận, số phát hiện theo mức, câu hỏi chặn (nếu có), và bước tiếp theo (`/sdlc-spec <feature>` khi PASS/PASS-WITH-NOTES).
+Bàn giao: kết luận, số phát hiện theo mức, số câu đã tự trả lời, câu hỏi chặn (nếu có), và bước tiếp theo (`/sdlc-spec <feature>` khi PASS/PASS-WITH-NOTES).
