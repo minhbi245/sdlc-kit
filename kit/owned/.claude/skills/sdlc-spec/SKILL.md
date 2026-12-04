@@ -24,7 +24,7 @@ Spec là cầu nối giữa tài liệu BA và code: nó **trỏ tới** FR/US/A
    - **Thiết kế kỹ thuật**: dựa trên code thật; nêu component trong design inventory map vào component nào của repo (tái dùng hay tạo mới).
    - **Tiêu chí nghiệm thu**: lấy từ AC đã xác nhận; mỗi AC có cách kiểm chứng tự động. Nếu BA-Kit đã có `/test-cases` hoặc `/playwright-gen`, liên kết tới chúng.
    - `jira:` và `risk:` trong front-matter.
-   - **SRS của BA**: `srs_version:` = version trong bản chụp (ví dụ `"Confluence v12 (SRS 1.3)"`); "Phạm vi lần này" chỉ gồm FR/AC thuộc phần việc được giao (lấy từ readiness review), phần của người khác ghi ở "Phụ thuộc"; câu trả lời của BA cho từng câu hỏi được dẫn link comment.
+   - **SRS của BA**: `srs_version:` = version trong bản chụp mới nhất (ví dụ `"Confluence v12 (SRS 1.3)"`; `lock` từ chối khi số này khác `confluence_version` của bản chụp mới nhất); "Phạm vi lần này" chỉ gồm FR/AC thuộc phần việc được giao (lấy từ readiness review), phần của người khác ghi ở "Phụ thuộc"; câu trả lời của BA cho từng câu hỏi được dẫn link comment.
    - **Hạng** (`tier:`): `L` nếu có `risk` hoặc tính năng chạm thanh toán, dữ liệu, bảo mật, API công khai, kiến trúc; còn lại `M`. Có `risk` thì công cụ luôn tính là L.
    - Ghi chú mở từ review `PASS-WITH-NOTES` và cách xử lý từng cái.
 3. **Policy**: gọi subagent `sdlc-policy-reviewer`. Có vấn đề `open` → `status: needs-policy-review`; không có → để `status: draft`.

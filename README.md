@@ -33,7 +33,7 @@ Một máy dùng được cho cả hai: profile đặt theo repo (`profile` tron
 | Bước phân tích | `/sdlc-srs-review` chế độ review | `/sdlc-srs-review` chế độ **readiness**: chỉ phần việc được giao, đủ để code chưa, câu hỏi gửi BA (`{docs}/<f>/analysis/questions-for-ba.md`) |
 | Jira / Confluence | Đọc; ghi qua BA-Kit `/jira` | Đọc + **comment** (người duyệt nội dung). Chuyển trạng thái: người xác nhận từng lần; Done/Cancel cần `allow-close` trước. Tạo ticket Bug/Task/Sub-task: cho qua; link ticket: người xác nhận. Hook chặn tạo Story/Epic, sửa ticket, sprint, sửa trang |
 | Drift | Mình sửa SRS | BA ra version mới → `/sdlc-srs-import` thêm bản chụp mới → spec báo DRIFT |
-| Chốt spec | Cần review PASS | Cần thêm `srs_version` trong spec và bản chụp trong `srs/ba/` |
+| Chốt spec | Cần review PASS | Cần thêm bản chụp trong `srs/ba/`; dòng `SRS:` của review và `srs_version` trong spec phải khớp bản chụp mới nhất |
 
 Luồng company: `/sdlc-intake SHOP-88` → `/sdlc-srs-import <slug>` → `/sdlc-design-import` → `/sdlc-srs-review` (readiness; hỏi BA nếu BLOCKED) → `/sdlc-spec` → chốt → build.
 
