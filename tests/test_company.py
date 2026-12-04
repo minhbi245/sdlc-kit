@@ -88,6 +88,10 @@ write(f"intent/{F}/spec.md", read("intent/_template/spec.md"))
 code, out = trace("lock", F, "--by", "Anh")
 ok(code == 1 and "srs_version" in out, "company: lock từ chối khi spec chưa ghi srs_version", out)
 write(f"intent/{F}/spec.md", read(f"intent/{F}/spec.md").replace('srs_version: -  ', 'srs_version: "Confluence v12 (SRS 1.3)"  '))
+code, out = trace("lock", F, "--by", "Anh")
+ok(code == 1 and "SRS review không ghi" in out, "company: lock từ chối review không ghi bản chụp SRS đã đọc", out)
+write(f"docs/{F}/srs/{F}-srs-review.md",
+      f"# review\nNgày: 2026-11-30 · Chế độ: readiness · SRS: docs/{F}/srs/ba/2026-11-30-v12.md (v12)\nVerdict: PASS-WITH-NOTES\n")
 
 # tier M: plan before lock, approved with lock
 code, err = prompt(f"/ak-plan --tdd intent/{F}/spec.md")
@@ -118,11 +122,27 @@ ok(code == 2 and "ask the BA" in err, "DRIFT: /ak-cook bị chặn, gợi ý h�
 code, _ = guard("pre-bash", {"tool_name": "Bash", "tool_input": {"command": f".sdlc/bin/sdlc_trace.py approve-plan {F} --by x"}})
 ok(code == 2, "Claude không tự approve-plan được")
 
+S = "voucher-stale"
+write(f"intent/{S}/intent.md", read("intent/_template/intent.md").replace("id: feature-slug", f"id: {S}").replace("status: draft ", "status: accepted ").replace("srs_owner:           #", "srs_owner: ba         #"))
+write(f"docs/{S}/srs/ba/2026-11-30-v12.md", "---\nowner: BA\nconfluence_version: 12\n---\nFR-01 export, max 10000 rows\n")
+write(f"docs/{S}/srs/{S}-srs-review.md", f"# review\nSRS: docs/{S}/srs/ba/2026-11-30-v12.md (v12)\nVerdict: PASS\n")
+write(f"intent/{S}/spec.md", read("intent/_template/spec.md").replace('srs_version: -  ', 'srs_version: "Confluence v12 (SRS 1.3)"  '))
+write(f"docs/{S}/srs/ba/2026-12-03-v13.md", "---\nowner: BA\nconfluence_version: 13\n---\nFR-01 export, max 100 rows\n")
+code, out = trace("lock", S, "--by", "Anh")
+ok(code == 1 and "2026-12-03-v13.md" in out and not os.path.exists(os.path.join(REPO, f"intent/{S}/spec.lock.json")),
+   "review viết cho bản chụp v12 không chốt được khi đã có bản chụp v13", out)
+write(f"docs/{S}/srs/{S}-srs-review.md", f"# review\nSRS: docs/{S}/srs/ba/2026-12-03-v13.md (v13)\nVerdict: PASS\n")
+code, out = trace("lock", S, "--by", "Anh")
+ok(code == 1 and "Confluence v13" in out, "spec còn ghi srs_version v12 thì không chốt được với bản chụp v13", out)
+write(f"intent/{S}/spec.md", read(f"intent/{S}/spec.md").replace('"Confluence v12 (SRS 1.3)"', '"Confluence v13 (SRS 1.4)"'))
+code, out = trace("lock", S, "--by", "Anh")
+ok(code == 0, "review và spec cùng bản chụp mới nhất thì chốt được", out)
+
 # --- Tier L
 L = "payment-refund"
 write(f"intent/{L}/intent.md", read("intent/_template/intent.md").replace("id: feature-slug", f"id: {L}").replace("status: draft ", "status: accepted ").replace("srs_owner:           #", "srs_owner: ba         #"))
 write(f"docs/{L}/srs/ba/2026-11-30-v4.md", "---\nowner: BA\n---\nFR-01 refund\n")
-write(f"docs/{L}/srs/{L}-srs-review.md", "Verdict: PASS\n")
+write(f"docs/{L}/srs/{L}-srs-review.md", f"SRS: docs/{L}/srs/ba/2026-11-30-v4.md\nVerdict: PASS\n")
 spec = read("intent/_template/spec.md").replace("risk: []  ", "risk: [payment]  ").replace('srs_version: -  ', 'srs_version: "v4"  ')
 write(f"intent/{L}/spec.md", spec)
 code, err = prompt(f"/ak-plan --hard intent/{L}/spec.md")

@@ -28,7 +28,7 @@ Lệnh:
 Hạng: M (mặc định) = chốt spec và duyệt plan trong một lần; L (spec có `risk`, hoặc `tier: L`) = chốt spec,
 rồi duyệt plan riêng. Việc nhỏ không gắn tính năng (hạng S) không đi qua cổng nào.
 Profile company (hoặc intent `srs_owner: ba`): SRS là của BA, bản chụp nằm ở {docs}/<feature>/srs/ba/,
-và spec phải ghi `srs_version`.
+spec phải ghi `srs_version` khớp bản chụp mới nhất, và dòng `SRS:` của SRS review phải trỏ tới bản chụp đó.
 
 Lock ghi intent/<feature>/spec.lock.json và nhật ký intent/<feature>/lock-log.md.
 """
@@ -65,6 +65,7 @@ DEFAULT_DOCS_DIR = "docs"
 DOCS_DIR_LINE = re.compile(r"^\s*docs_dir\s*=\s*(.*?)\s*$")
 DRIVE_LETTER = re.compile(r"^[A-Za-z]:")
 VERDICT_RE = re.compile(r"^\s*(?:\*\*)?Verdict(?:\*\*)?\s*:\s*(?:\*\*)?\s*(PASS-WITH-NOTES|PASS|BLOCKED)", re.M | re.I)
+REVIEWED_SRS_RE = re.compile(r"\bSRS(?:\*\*)?\s*:\s*(?:\*\*)?\s*`?([^\s`()*]+)")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 KNOWLEDGE_DIR = "knowledge"
@@ -266,6 +267,37 @@ def ba_snapshot_files(root, feature):
     if not os.path.isdir(base):
         return []
     return sorted(f for f in os.listdir(base) if not f.startswith("."))
+
+
+def latest_ba_snapshot(root, feature):
+    base = os.path.join(root, ba_docs_dir(root), feature, "srs", "ba")
+    names = [n for n in ba_snapshot_files(root, feature) if n.endswith(".md") and os.path.isfile(os.path.join(base, n))]
+    return os.path.join(base, names[-1]) if names else None
+
+
+def reviewed_srs(review):
+    try:
+        m = REVIEWED_SRS_RE.search(open(review, encoding="utf-8").read())
+    except OSError:
+        return None
+    return m.group(1) if m else None
+
+
+def stale_ba_srs(root, latest, review, srs_version):
+    name = os.path.basename(latest)
+    named = reviewed_srs(review)
+    problems = []
+    if not named:
+        problems.append(f"SRS review không ghi bản chụp đã đọc (cần dòng `SRS: {os.path.relpath(latest, root)}`)")
+    elif os.path.basename(named) != name:
+        problems.append(f"SRS review viết cho {os.path.basename(named)}, bản chụp mới nhất là {name}: "
+                        "chạy lại /sdlc-srs-review")
+    version = (front_matter_value(latest, "confluence_version") or "").strip()
+    if version and srs_version not in ("", "-") and \
+            not re.search(rf"(?<![\d.]){re.escape(version)}(?![\d.])", srs_version):
+        problems.append(f"spec ghi `srs_version: {srs_version}`, bản chụp mới nhất là Confluence v{version} ({name}): "
+                        "cập nhật spec")
+    return problems
 
 
 def plan_ref(root, feature):
@@ -737,8 +769,11 @@ def cmd_lock(root, args):
         version = (front_matter_value(spec, "srs_version") or "").strip()
         if version in ("", "-"):
             problems.append("SRS của BA: spec chưa ghi `srs_version` (version SRS đã chốt trên Confluence/Jira)")
-        if not ba_snapshot_files(root, f):
+        latest = latest_ba_snapshot(root, f)
+        if not latest:
             problems.append(f"SRS của BA: chưa có bản chụp trong {ba_docs_dir(root)}/{f}/srs/ba/ (chạy /sdlc-srs-import)")
+        else:
+            problems += stale_ba_srs(root, latest, review, version)
     tier = feature_tier(root, f, cfg)
     try:
         grants, grant_notes = autopilot_grants(args.autopilot, cfg, tier)
