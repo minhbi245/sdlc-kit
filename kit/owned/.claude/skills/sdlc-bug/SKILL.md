@@ -17,12 +17,14 @@ Gate chung của mọi làn: **test tái hiện lỗi đang fail được commit
 Tìm điều khoản mô tả hành vi đúng, theo thứ tự: spec đã chốt `intent/<feature>/spec.md` → SRS (`{docs}/<feature>/srs/ba/` nếu SRS của BA, hoặc `{docs}/<feature>/srs/`) → AC trong user story → ticket tính năng. Ghi rõ: file + mã FR/AC + trích ngắn.
 
 ## 3. Chọn làn (theo thứ tự)
+Cần tìm nguyên nhân trước khi chọn làn thì dùng `/ak-debug` nếu có cài.
+
 | Câu hỏi | Có → làn |
 |---|---|
 | Production đang lỗi, người dùng đang bị ảnh hưởng? | **Hotfix** |
 | Không tìm được điều khoản, hoặc điều khoản mơ hồ/mâu thuẫn? | **Làm rõ trước** |
 | Điều khoản nói hành vi hiện tại là đúng? | **Đúng thiết kế** (không sửa) |
-| Dữ liệu hỏng, thanh toán, bảo mật, hoặc cách sửa đổi schema/API/kiến trúc? | **Hạng L** |
+| Dữ liệu hỏng, thanh toán, bảo mật, cách sửa đổi schema/API/kiến trúc, hoặc nguyên nhân nằm ở thiết kế đã chốt (sửa đúng thì phải đổi phần thiết kế của spec)? | **Hạng L** |
 | Còn lại | **Hạng S** |
 
 Báo người dùng làn đã chọn và lý do trong 2 dòng trước khi làm tiếp. Không chắc giữa hai làn: chọn làn chặt hơn.
