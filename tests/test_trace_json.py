@@ -54,7 +54,8 @@ def add_feature(repo, f, docs="docs", intent_status="draft", accepted_by="", sou
     if accepted_by:
         intent = intent.replace("accepted_by: ", f"accepted_by: {accepted_by} ", 1)
     write(repo, f"intent/{f}/intent.md", intent)
-    write(repo, f"intent/{f}/spec.md", template("spec.md").replace("tier: M ", f"tier: {tier} "))
+    write(repo, f"intent/{f}/spec.md", template("spec.md").replace("tier: M ", f"tier: {tier} ")
+          .replace("| <phương án A> |", "| Dùng lại luồng hiện có |").replace("| <phương án B> |", "| Viết luồng mới |"))
     write(repo, f"{docs}/{f}/srs/{f}-spec.md", f"# SRS {f}\nFR-01\n")
     if review:
         write(repo, f"{docs}/{f}/srs/{f}-srs-review.md", f"# Review\n\nVerdict: {review}\n")

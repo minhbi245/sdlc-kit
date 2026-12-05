@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory() as tmp:
         write(f"docs/{slug}/srs/{slug}-srs-review.md", "# SRS review\nVerdict: PASS\n")
         spec = read("intent/_template/spec.md")
         if risk:
-            spec = spec.replace("risk: []  ", "risk: [payment]  ")
+            spec = spec.replace("risk: []  ", "risk: [payment]  ").replace("| <phương án A> |", "| Dùng lại luồng hiện có |").replace("| <phương án B> |", "| Viết luồng mới |")
         write(f"intent/{slug}/spec.md", spec)
 
     M, L = "export-csv", "payments"

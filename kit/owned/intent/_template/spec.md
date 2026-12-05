@@ -37,8 +37,19 @@ reviewers: []        # policy owner / tech lead đã duyệt
 <!-- API, dữ liệu, màn hình do người/team khác làm; ticket Jira tương ứng. -->
 - 
 
+## Phương án đã cân nhắc
+<!-- Hạng L bắt buộc: ít nhất 2 phương án thật sự khác nhau, hoặc thay bảng bằng một dòng "Chỉ một phương án: <lý do>". Hạng M ghi gọn. -->
+| Phương án | Giả định nó dựa vào nhiều nhất | Điều kiện làm nó hỏng trước | Trường hợp xấu nhất | Chi phí bỏ hoặc đổi về sau | Chọn |
+|---|---|---|---|---|---|
+| <phương án A> | | | | | |
+| <phương án B> | | | | | |
+
+- Lý do chọn:
+- Đánh đổi chấp nhận:
+- Phần đang nối và hệ quả về sau:
+
 ## Thiết kế kỹ thuật
-<!-- Module/file bị ảnh hưởng, luồng dữ liệu, component tái dùng/tạo mới, lựa chọn đã cân nhắc. -->
+<!-- Module/file bị ảnh hưởng, luồng dữ liệu, component tái dùng/tạo mới. Interface, dữ liệu hay tập giá trị bị đổi: liệt kê nơi đang dùng. -->
 
 ## Thay đổi dữ liệu / API
 <!-- Schema, migration (đảo ngược được không), endpoint, tương thích ngược. -->
@@ -49,8 +60,18 @@ reviewers: []        # policy owner / tech lead đã duyệt
 |---|---|---|---|
 | AC1 | US-…/AC-… | | {docs}/<feature>/test/testcases/… |
 
+## Cách có thể sai
+<!-- Hai góc nhìn: hỏng khi chạy (bước bị gián đoạn, phụ thuộc lỗi, dữ liệu biên) và giả định sai. Mỗi dòng gắn AC hoặc FR và có cách kiểm chứng. -->
+| Tình huống | Góc nhìn (hỏng khi chạy / giả định sai) | AC, FR liên quan | Kiểm chứng |
+|---|---|---|---|
+| | | | |
+
 ## Triển khai & rollback
-<!-- Feature flag, thứ tự deploy, lệnh rollback, kiểm tra sau deploy. -->
+<!-- Feature flag, lệnh rollback, kiểm tra sau deploy. -->
+- Thứ tự triển khai so với thành phần phụ thuộc:
+- Tín hiệu theo dõi sau deploy (chỉ số trong `ops/bands.yaml` hoặc log):
+- Điều kiện quyết định rollback:
+- Rollback có mất dữ liệu không:
 
 ## Ghi chú từ SRS review còn mở (PASS-WITH-NOTES)
 | ID review | Xử lý |

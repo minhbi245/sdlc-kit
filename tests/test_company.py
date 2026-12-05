@@ -143,7 +143,7 @@ L = "payment-refund"
 write(f"intent/{L}/intent.md", read("intent/_template/intent.md").replace("id: feature-slug", f"id: {L}").replace("status: draft ", "status: accepted ").replace("srs_owner:           #", "srs_owner: ba         #"))
 write(f"docs/{L}/srs/ba/2026-11-30-v4.md", "---\nowner: BA\n---\nFR-01 refund\n")
 write(f"docs/{L}/srs/{L}-srs-review.md", f"SRS: docs/{L}/srs/ba/2026-11-30-v4.md\nVerdict: PASS\n")
-spec = read("intent/_template/spec.md").replace("risk: []  ", "risk: [payment]  ").replace('srs_version: -  ', 'srs_version: "v4"  ')
+spec = read("intent/_template/spec.md").replace("risk: []  ", "risk: [payment]  ").replace('srs_version: -  ', 'srs_version: "v4"  ').replace("| <phương án A> |", "| Dùng lại luồng hiện có |").replace("| <phương án B> |", "| Viết luồng mới |")
 write(f"intent/{L}/spec.md", spec)
 code, err = prompt(f"/ak-plan --hard intent/{L}/spec.md")
 ok(code == 2 and "tier L" in err, "hạng L (có risk): /ak-plan chặn trước khi chốt", err)

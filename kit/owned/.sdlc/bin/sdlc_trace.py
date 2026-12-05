@@ -72,6 +72,11 @@ KNOWLEDGE_DIR = "knowledge"
 LESSONS_FILE = "LESSONS.md"
 H2 = "#" * 2
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+OPTIONS_HEADING = H2 + " Phương án đã cân nhắc"
+ONLY_ONE_OPTION_RE = re.compile(r"^\s*Chỉ một phương án\s*:\s*(.*?)\s*$", re.M)
+TABLE_SEPARATOR_RE = re.compile(r"^\|[\s:|-]+\|$")
+OPTIONS_PROBLEM = (f'Hạng L: spec chưa có ít nhất 2 phương án trong "{OPTIONS_HEADING}" '
+                   '(hoặc dòng "Chỉ một phương án: <lý do>")')
 LESSON_HEAD_RE = re.compile(r"^#{2} (\d{4}-\d{2}-\d{2})\s*[—-]\s*(.+?)\s*$")
 LESSON_ITEM_RE = re.compile(r"^- \*\*(.+?):\*\*\s*(.*)$")
 LESSON_LABELS = {"Chuyện gì xảy ra": "what", "Ảnh hưởng": "impact", "Nguyên nhân gốc": "cause",
@@ -747,6 +752,38 @@ def cmd_check(root, args):
     return worst
 
 
+def is_placeholder(cell):
+    cell = cell.strip()
+    return cell in ("", "…", "...", "-") or (cell.startswith("<") and cell.endswith(">"))
+
+
+def section_body(text, heading):
+    lines = text.splitlines()
+    try:
+        start = [line.strip() for line in lines].index(heading)
+    except ValueError:
+        return None
+    body = []
+    for line in lines[start + 1:]:
+        if line.startswith(H2 + " "):
+            break
+        body.append(line)
+    return "\n".join(body)
+
+
+def design_options_problem(spec_path):
+    with open(spec_path, encoding="utf-8") as fh:
+        body = section_body(HTML_COMMENT_RE.sub("", fh.read()), OPTIONS_HEADING)
+    if body is None:
+        return OPTIONS_PROBLEM + f"; thêm tiêu đề `{OPTIONS_HEADING}` từ intent/_template/spec.md"
+    if any(not is_placeholder(reason) for reason in ONLY_ONE_OPTION_RE.findall(body)):
+        return None
+    rows = [line.strip() for line in body.splitlines() if line.strip().startswith("|")]
+    options = [row for row in rows[1:] if not TABLE_SEPARATOR_RE.match(row)]
+    named = [row for row in options if not is_placeholder(row.strip("|").split("|")[0])]
+    return None if len(named) >= 2 else OPTIONS_PROBLEM
+
+
 def cmd_lock(root, args):
     f = args.feature
     cfg = load_cfg(root)
@@ -775,6 +812,10 @@ def cmd_lock(root, args):
         else:
             problems += stale_ba_srs(root, latest, review, version)
     tier = feature_tier(root, f, cfg)
+    if tier == "L":
+        options_problem = design_options_problem(spec)
+        if options_problem:
+            problems.append(options_problem)
     try:
         grants, grant_notes = autopilot_grants(args.autopilot, cfg, tier)
     except BadGrant as exc:
