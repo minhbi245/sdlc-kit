@@ -1,6 +1,6 @@
 ---
 name: sdlc-bug
-description: Phân loại và bắt đầu sửa một bug - đọc ticket Jira, tìm điều khoản SRS/spec mô tả hành vi đúng, chọn làn (hotfix, làm rõ trước, hạng L, hạng S), tạo nhánh, viết test tái hiện lỗi đang fail trước khi sửa code. Dùng khi gõ /sdlc-bug <KEY>, khi người dùng báo lỗi, dán ticket bug, hoặc nói "fix bug".
+description: Bắt đầu sửa một bug theo ticket. Dùng khi gõ /sdlc-bug <KEY>, khi người dùng báo lỗi, dán ticket bug, hoặc nói "fix bug".
 ---
 
 # /sdlc-bug — phân làn và sửa bug

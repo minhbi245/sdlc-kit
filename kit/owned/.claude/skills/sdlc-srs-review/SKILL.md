@@ -1,6 +1,6 @@
 ---
 name: sdlc-srs-review
-description: Phân tích SRS trước khi chốt spec. SRS tự viết (profile personal) - review đầy đủ, nhất quán, mơ hồ, kiểm chứng được. SRS của BA (profile company) - readiness review cho đúng phần việc được giao - cắt phạm vi, kiểm tra đủ để code và test, dùng BA-Kit /gap, soạn câu hỏi gửi BA. Kết luận PASS / PASS-WITH-NOTES / BLOCKED. Dùng khi gõ /sdlc-srs-review <feature> hoặc trước /sdlc-spec.
+description: Phân tích SRS trước khi chốt spec, kết luận PASS, PASS-WITH-NOTES hoặc BLOCKED. Dùng khi gõ /sdlc-srs-review <feature>, hoặc trước /sdlc-spec.
 ---
 
 # /sdlc-srs-review — phân tích SRS trước khi chốt spec

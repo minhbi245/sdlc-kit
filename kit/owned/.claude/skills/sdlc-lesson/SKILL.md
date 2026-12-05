@@ -1,6 +1,6 @@
 ---
 name: sdlc-lesson
-description: Khép vòng lặp sau sự cố, cảnh báo production, PR bị lỗi, hoặc khi Claude lặp lại cùng một lỗi - ghi bản ghi tri thức vào knowledge/, tạo eval cố định, kích hoạt bài học khi có bằng chứng fail trước và pass sau, đề xuất dòng sửa cho CLAUDE.md hoặc luật hook, và tạo intent mới nếu cần sửa. Giai đoạn Maintain của playbook SDLC. Dùng khi gõ /sdlc-lesson hoặc người dùng báo "lại lỗi này", "post-mortem", "incident".
+description: Biến sự cố hoặc lỗi lặp lại thành bài học có kiểm chứng. Dùng khi gõ /sdlc-lesson, khi người dùng báo "lại lỗi này", "post-mortem", "incident", cảnh báo production hay PR bị lỗi, hoặc khi Claude lặp lại cùng một lỗi.
 ---
 
 # /sdlc-lesson — giai đoạn Maintain

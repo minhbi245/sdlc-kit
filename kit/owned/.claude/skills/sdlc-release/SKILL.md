@@ -1,6 +1,6 @@
 ---
 name: sdlc-release
-description: Chuẩn bị một bản phát hành production theo cơ chế tự chủ phân tầng - kiểm tra CI xanh, gom PR đã merge, viết changelog và release notes, kiểm tra runbook rollback, mở PR release. Không bao giờ tự deploy, tag hay publish; release manager duyệt trong CI. Dùng khi gõ /sdlc-release hoặc người dùng muốn phát hành.
+description: Chuẩn bị bản phát hành production để release manager duyệt. Dùng khi gõ /sdlc-release hoặc người dùng muốn phát hành.
 ---
 
 # /sdlc-release — chuẩn bị release (không deploy)

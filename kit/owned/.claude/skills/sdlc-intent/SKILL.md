@@ -1,6 +1,6 @@
 ---
 name: sdlc-intent
-description: Ghi một ý tưởng hoặc yêu cầu thành intent.md có version (vấn đề, kết quả, người dùng và hệ thống, ràng buộc, câu hỏi mở) trong intent/<feature>/. Giai đoạn Plan của playbook SDLC. Dùng khi người dùng có ý tưởng mới hoặc gõ /sdlc-intent; với ticket Jira thì dùng /sdlc-intake. Không viết code.
+description: Ghi một ý tưởng hay yêu cầu mới thành intent của tính năng. Dùng khi người dùng có ý tưởng mới hoặc gõ /sdlc-intent; ticket Jira thì dùng /sdlc-intake.
 ---
 
 # /sdlc-intent — giai đoạn Plan

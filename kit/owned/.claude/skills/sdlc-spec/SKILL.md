@@ -1,6 +1,6 @@
 ---
 name: sdlc-spec
-description: Viết spec kỹ thuật cho một tính năng từ SRS đã qua review (BA-Kit), user story + AC, design inventory và ticket Jira; đối chiếu policy; chuẩn bị để người chốt bằng sdlc_trace.py lock. Giai đoạn Design của playbook SDLC. Dùng khi gõ /sdlc-spec <feature> hoặc khi cần "chốt spec" trước khi lập plan và code.
+description: Viết spec kỹ thuật của một tính năng để người chốt. Dùng khi gõ /sdlc-spec <feature>, hoặc cần "chốt spec" trước khi lập plan và code.
 ---
 
 # /sdlc-spec — spec kỹ thuật sẵn sàng chốt

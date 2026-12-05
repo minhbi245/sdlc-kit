@@ -1,6 +1,6 @@
 ---
 name: sdlc-atoz
-description: Giao trọn một tính năng đã chốt spec cho agent, từ A tới Z, không check-in - brief lấy từ spec và AC (không phỏng vấn lại), một lần Confirm cách chạy và cách kiểm chứng (bỏ qua khi lock có --autopilot), rồi thực thi tự động theo luật của AgentKit ak-atoz đến khi mọi AC có bằng chứng. Hạng M cần spec đã chốt; hạng L cần thêm plan đã duyệt, hoặc review plan tự động khi lock cấp plan-review. Dùng khi gõ /sdlc-atoz <feature> hoặc muốn giao một tính năng đã chốt để agent tự làm tới PR.
+description: Giao trọn một tính năng đã chốt spec để agent tự làm tới PR, mỗi AC có bằng chứng. Dùng khi gõ /sdlc-atoz <feature>, hoặc người dùng muốn giao một tính năng đã chốt cho agent tự chạy.
 argument-hint: "<feature> [--yagni]"
 ---
 

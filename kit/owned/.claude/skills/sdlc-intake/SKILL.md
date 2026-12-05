@@ -1,6 +1,6 @@
 ---
 name: sdlc-intake
-description: Đọc và lọc ticket Jira qua Atlassian MCP (JQL, filter, sprint, epic), phân loại sẵn sàng / cần làm rõ / ngoài phạm vi / bug, gom thành tính năng, tìm link và version SRS mà BA đã chốt trong comment (profile company), rồi tạo snapshot ticket và intent.md. Chỉ đọc Jira, không ghi. Dùng khi gõ /sdlc-intake, khi người dùng muốn "lấy ticket", "lọc backlog", "xem sprint", hoặc đưa một JQL/issue key.
+description: Lấy ticket Jira thành tính năng và intent. Dùng khi gõ /sdlc-intake, khi người dùng muốn "lấy ticket", "lọc backlog", "xem sprint", hoặc đưa một JQL hay issue key.
 ---
 
 # /sdlc-intake — đọc và lọc ticket Jira (giai đoạn Plan)
