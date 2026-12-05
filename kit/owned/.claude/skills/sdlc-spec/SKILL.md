@@ -44,10 +44,11 @@ Phương pháp lấy từ AgentKit đang cài: tìm `.claude/skills/<skill>/` r�
    .sdlc/bin/sdlc_trace.py lock <feature> --by "<Tên>"
    ```
    Hook chuyển lệnh này thành hộp xác nhận của Claude Code (nêu hạng, kết quả review, trạng thái intent, plan được duyệt kèm); người duyệt bấm cho phép thì spec mới được chốt. Ở chế độ `bypassPermissions` hay `dontAsk`, hoặc khi hook chặn vì lệnh bị nối thêm, đưa lệnh cho người duyệt tự chạy trong terminal. Chốt xong (kit cài `--shared`): `git add intent/<feature> && git commit -m "spec-lock: <feature>"`.
-   - **Hạng M:** nên chạy `/ak-plan --tdd intent/<feature>/spec.md` trước khi chốt (cổng cho phép), ghi `intent/<feature>/plan-ref.md`, để người đọc spec và plan một lần; lệnh `lock` khi đó duyệt luôn plan.
+   - **Hạng M, đường có plan:** nên chạy `/ak-plan --tdd intent/<feature>/spec.md` trước khi chốt (cổng cho phép), ghi `intent/<feature>/plan-ref.md`, để người đọc spec và plan một lần; lệnh `lock` khi đó duyệt luôn plan.
+   - **Hạng M, đường không plan:** chỉ khi spec nêu chỗ sửa và nơi đang dùng mỗi interface hay dữ liệu bị đổi, và việc làm xong trong một phiên mà không phải compact; thiếu một điều kiện thì đi đường có plan. Sau khi chốt: `/ak-test create` với phạm vi là bảng "Tiêu chí nghiệm thu" (mỗi AC ít nhất một test, tên hoặc nội dung test ghi ID như `AC1`, test fail trước khi có code). Người đọc test rồi chạy `.sdlc/bin/sdlc_trace.py tests-lock <feature> --by "<Tên>" <file test>...` (hook hiện hộp xác nhận nêu số file và số AC). Sau đó `/sdlc-atoz <feature>`, hoặc tay `/ak-cook intent/<feature>/spec.md --fast` rồi `/ak-code-review` ở phiên mới. `unlock` hay chốt lại spec thì xóa khóa test.
    - **Hạng L:** chốt spec trước, rồi `/ak-plan --hard`, rồi hỏi người duyệt như trên và chạy `.sdlc/bin/sdlc_trace.py approve-plan <feature> --by "<Tên>"` để hiện hộp xác nhận.
 
 ## Không được
-- Không tự đặt `status: accepted` hay `locked:` trong spec; chỉ `sdlc_trace.py lock` làm việc đó. Chỉ chạy lock/unlock/approve-plan/allow-close sau khi người dùng chọn trong hộp lựa chọn, và để người bấm cho phép trong hộp xác nhận; không nối lệnh khác vào, không tự điền tên người duyệt.
+- Không tự đặt `status: accepted` hay `locked:` trong spec; chỉ `sdlc_trace.py lock` làm việc đó. Chỉ chạy lock/unlock/approve-plan/tests-lock/allow-close sau khi người dùng chọn trong hộp lựa chọn, và để người bấm cho phép trong hộp xác nhận; không nối lệnh khác vào, không tự điền tên người duyệt.
 - Không hạ `tier` từ L xuống M để bỏ bớt bước duyệt.
 - Không chép nguyên văn SRS vào spec.

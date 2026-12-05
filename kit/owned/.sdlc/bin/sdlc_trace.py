@@ -19,6 +19,9 @@ Lệnh:
   sdlc_trace.py approve-plan <feature> --by "Tên"   CHỈ NGƯỜI chạy: duyệt plan (bắt buộc với hạng L)
   sdlc_trace.py plan-review <feature> --report <file>   hạng L có quyền plan-review: ghi review plan tự động
                                                (Verdict PASS) thay cho approve-plan
+  sdlc_trace.py tests-lock <feature> --by "Tên" <file>...   CHỈ NGƯỜI chạy: khóa các file test phủ mọi AC
+                                               của spec đã chốt (hạng M không plan)
+  sdlc_trace.py tests-verify <feature>         0 = test đã khóa còn nguyên và spec chưa chốt lại, 1 = khác
   sdlc_trace.py knowledge-verify <id> --before <commit> --after <commit>
                                                kích hoạt bài học khi check.sh fail ở --before và pass ở --after
   sdlc_trace.py checks [--json]                chạy check.sh của mọi bài học active, deterministic
@@ -67,6 +70,8 @@ DRIVE_LETTER = re.compile(r"^[A-Za-z]:")
 VERDICT_RE = re.compile(r"^\s*(?:\*\*)?Verdict(?:\*\*)?\s*:\s*(?:\*\*)?\s*(PASS-WITH-NOTES|PASS|BLOCKED)", re.M | re.I)
 REVIEWED_SRS_RE = re.compile(r"\bSRS(?:\*\*)?\s*:\s*(?:\*\*)?\s*`?([^\s`()*]+)")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+ACCEPTANCE_HEADING = "## Tiêu chí nghiệm thu"
+AC_ROW_RE = re.compile(r"^\s*\|\s*(AC\d+)\s*\|", re.M)
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 KNOWLEDGE_DIR = "knowledge"
 LESSONS_FILE = "LESSONS.md"
@@ -447,6 +452,25 @@ def plan_review_path(root, feature):
 def drop_plan_review(root, feature):
     if os.path.exists(plan_review_path(root, feature)):
         os.remove(plan_review_path(root, feature))
+
+
+def tests_lock_path(root, feature):
+    return os.path.join(root, "intent", feature, "tests-lock.json")
+
+
+def drop_tests_lock(root, feature):
+    if os.path.exists(tests_lock_path(root, feature)):
+        os.remove(tests_lock_path(root, feature))
+
+
+def acceptance_ids(spec_path):
+    with open(spec_path, encoding="utf-8") as fh:
+        body = section_body(HTML_COMMENT_RE.sub("", fh.read()), ACCEPTANCE_HEADING) or ""
+    return list(dict.fromkeys(AC_ROW_RE.findall(body)))
+
+
+def mentions_id(text, ident):
+    return re.search(rf"(?<![A-Za-z0-9]){re.escape(ident)}(?!\d)", text, re.I) is not None
 
 
 def auto_plan_review(root, feature, lock):
@@ -844,6 +868,7 @@ def cmd_lock(root, args):
     if grants:
         data["autopilot"] = {"grants": grants, "tickets": jira_keys(root, f), "by": args.by, "at": stamp}
     drop_plan_review(root, f)
+    drop_tests_lock(root, f)
     with open(lock_path(root, f), "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
@@ -932,11 +957,87 @@ def cmd_unlock(root, args):
         return 0
     os.remove(lock_path(root, f))
     drop_plan_review(root, f)
+    drop_tests_lock(root, f)
     spec = os.path.join(root, "intent", f, "spec.md")
     if os.path.exists(spec):
         set_front_matter(spec, {"status": "draft", "locked": "-"})
     log_event(root, f, f"- {now_str()} **UNLOCK** bởi {args.by}: {args.reason}")
     print(f"[ok] Đã mở khóa {f}. Cập nhật spec theo {args.reason}, chạy lại /sdlc-srs-review rồi chốt lại.")
+    return 0
+
+
+def cmd_tests_lock(root, args):
+    f = args.feature
+    if not SLUG_RE.match(f):
+        print(f"[err] Tên tính năng không hợp lệ: {f}")
+        return 1
+    state, _ = check(root, f)
+    if state != "locked":
+        print(f"[err] {f}: spec {'chưa chốt' if state == 'unlocked' else 'đang DRIFT'}; chốt spec trước khi khóa test.")
+        return 1
+    ids = acceptance_ids(os.path.join(root, "intent", f, "spec.md"))
+    if not ids:
+        print(f"[err] {f}: mục `{ACCEPTANCE_HEADING.lstrip('# ')}` của spec không có dòng AC nào (AC1, AC2, ...).")
+        return 1
+    base = os.path.realpath(root)
+    files, bad = {}, []
+    for name in args.files:
+        full = os.path.realpath(os.path.join(base, name))
+        rel = os.path.relpath(full, base).replace(os.sep, "/")
+        if rel == ".." or rel.startswith("../") or not os.path.isfile(full):
+            bad.append(name)
+            continue
+        files[rel] = full
+    if bad:
+        print(f"[err] Không thấy file test trong repo: {', '.join(bad)}")
+        return 1
+    texts = []
+    for full in files.values():
+        with open(full, encoding="utf-8", errors="replace") as fh:
+            texts.append(fh.read())
+    uncovered = [ident for ident in ids if not any(mentions_id(text, ident) for text in texts)]
+    if uncovered:
+        print(f"[err] {f}: không file nào nhắc tới {', '.join(uncovered)}. Mỗi AC trong "
+              f"`{ACCEPTANCE_HEADING.lstrip('# ')}` cần ít nhất một test ghi ID của nó (tên test hoặc docstring).")
+        return 1
+    stamp = now_str()
+    record = {"feature": f, "lock": sha(lock_path(root, f)), "by": args.by, "at": stamp, "acceptance": ids,
+              "files": {rel: sha(full) for rel, full in sorted(files.items())}}
+    with open(tests_lock_path(root, f), "w", encoding="utf-8") as fh:
+        json.dump(record, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    log_event(root, f, f"- {stamp} **TESTS LOCKED** bởi {args.by}: {len(files)} file, {', '.join(ids)}")
+    print(f"[ok] Đã khóa {len(files)} file test cho {f} ({len(ids)} AC). Hook chặn sửa các file này tới khi "
+          f"unlock hoặc chốt lại spec. Kiểm lại: .sdlc/bin/sdlc_trace.py tests-verify {f}")
+    return 0
+
+
+def cmd_tests_verify(root, args):
+    f = args.feature
+    if not SLUG_RE.match(f):
+        print(f"[err] Tên tính năng không hợp lệ: {f}")
+        return 1
+    try:
+        with open(tests_lock_path(root, f), encoding="utf-8") as fh:
+            record = json.load(fh)
+    except (OSError, ValueError):
+        print(f"[err] {f}: chưa khóa test. Người chạy `.sdlc/bin/sdlc_trace.py tests-lock {f} --by <tên> <file>...`.")
+        return 1
+    problems = []
+    lock = lock_path(root, f)
+    if not os.path.isfile(lock) or sha(lock) != record.get("lock"):
+        problems.append("spec đã mở khóa hoặc chốt lại sau khi khóa test")
+    files = record.get("files") or {}
+    if not files:
+        problems.append("bản ghi không có file test")
+    changed = [rel for rel, digest in sorted(files.items())
+               if not os.path.isfile(os.path.join(root, rel)) or sha(os.path.join(root, rel)) != digest]
+    if changed:
+        problems.append("file test đã đổi hoặc mất: " + ", ".join(changed))
+    if problems:
+        print(f"[err] {f}: " + "; ".join(problems))
+        return 1
+    print(f"[ok] {f}: {len(files)} file test khớp bản đã khóa ({record.get('at')}, {record.get('by')}).")
     return 0
 
 
@@ -991,6 +1092,12 @@ def main(argv=None):
     pr_ = sub.add_parser("plan-review", allow_abbrev=False, help="hạng L có quyền plan-review: ghi review plan tự động thay approve-plan")
     pr_.add_argument("feature")
     pr_.add_argument("--report", required=True, help="report review plan có dòng `Verdict: PASS`")
+    tl = sub.add_parser("tests-lock", allow_abbrev=False, help="CHỈ NGƯỜI chạy: khóa các file test phủ mọi AC của spec đã chốt")
+    tl.add_argument("feature")
+    tl.add_argument("--by", required=True)
+    tl.add_argument("files", nargs="+", help="file test, đường dẫn tính từ gốc repo")
+    tv = sub.add_parser("tests-verify", allow_abbrev=False, help="0 khi test đã khóa còn nguyên và spec chưa chốt lại")
+    tv.add_argument("feature")
     kv = sub.add_parser("knowledge-verify", allow_abbrev=False, help="kích hoạt bài học khi check fail trước, pass sau khi sửa")
     kv.add_argument("id")
     kv.add_argument("--before", required=True, help="commit trước khi sửa, thường là commit thêm test tái hiện lỗi")
@@ -1004,7 +1111,8 @@ def main(argv=None):
     command = {"status": cmd_status, "sources": cmd_sources, "check": cmd_check, "lock": cmd_lock,
                "unlock": cmd_unlock, "approve-plan": cmd_approve_plan, "allow-close": cmd_allow_close,
                "plan-review": cmd_plan_review, "knowledge-verify": cmd_knowledge_verify, "checks": cmd_checks,
-               "knowledge-id": cmd_knowledge_id, "lessons-import": cmd_lessons_import}[args.cmd]
+               "knowledge-id": cmd_knowledge_id, "lessons-import": cmd_lessons_import,
+               "tests-lock": cmd_tests_lock, "tests-verify": cmd_tests_verify}[args.cmd]
     try:
         return command(root, args)
     except BadDocsDir as exc:
