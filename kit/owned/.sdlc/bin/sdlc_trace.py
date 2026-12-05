@@ -22,6 +22,9 @@ Lệnh:
   sdlc_trace.py tests-lock <feature> --by "Tên" <file>...   CHỈ NGƯỜI chạy: khóa các file test phủ mọi AC
                                                của spec đã chốt (hạng M không plan)
   sdlc_trace.py tests-verify <feature>         0 = test đã khóa còn nguyên và spec chưa chốt lại, 1 = khác
+  sdlc_trace.py verification <feature>         0 = intent/<feature>/verification.md có đủ dòng cho mọi AC và mục
+                                               chưa xác minh, 1 = thiếu (chỉ kiểm hình thức)
+  sdlc_trace.py refs <feature>                 0 = mọi đường dẫn trong `Thiết kế kỹ thuật` của spec có trong repo
   sdlc_trace.py knowledge-verify <id> --before <commit> --after <commit>
                                                kích hoạt bài học khi check.sh fail ở --before và pass ở --after
   sdlc_trace.py checks [--json]                chạy check.sh của mọi bài học active, deterministic
@@ -72,6 +75,15 @@ REVIEWED_SRS_RE = re.compile(r"\bSRS(?:\*\*)?\s*:\s*(?:\*\*)?\s*`?([^\s`()*]+)")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 ACCEPTANCE_HEADING = "## Tiêu chí nghiệm thu"
 AC_ROW_RE = re.compile(r"^\s*\|\s*(AC\d+)\s*\|", re.M)
+EVIDENCE_HEADING = "## Bằng chứng theo AC"
+UNVERIFIED_HEADING = "## Chưa xác minh được"
+VERIFIED = "đạt"
+UNVERIFIED = "chưa xác minh"
+DESIGN_HEADING = "## Thiết kế kỹ thuật"
+NEW_FILE_MARK = "(mới)"
+BACKTICK_RE = re.compile(r"`([^`\n]+)`")
+FILE_SUFFIX_RE = re.compile(r"\.[A-Za-z0-9]{1,8}$")
+LOCATION_SUFFIX_RE = re.compile(r"(::.*|:\d+(-\d+)?)$")
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 KNOWLEDGE_DIR = "knowledge"
 LESSONS_FILE = "LESSONS.md"
@@ -1041,6 +1053,112 @@ def cmd_tests_verify(root, args):
     return 0
 
 
+def verification_path(root, feature):
+    return os.path.join(root, "intent", feature, "verification.md")
+
+
+def table_rows(body):
+    rows = [line.strip() for line in body.splitlines() if line.strip().startswith("|")]
+    return [[cell.strip() for cell in row.strip("|").split("|")] for row in rows[1:] if not TABLE_SEPARATOR_RE.match(row)]
+
+
+def plain_cell(cell):
+    return unicodedata.normalize("NFC", cell).strip().strip("`*").strip().lower()
+
+
+def verification_problems(root, feature):
+    path = verification_path(root, feature)
+    if not os.path.isfile(path):
+        return [f"chưa có intent/{feature}/verification.md (chép từ intent/_template/verification.md)"]
+    with open(path, encoding="utf-8") as fh:
+        text = unicodedata.normalize("NFC", HTML_COMMENT_RE.sub("", fh.read()))
+    ids = acceptance_ids(os.path.join(root, "intent", feature, "spec.md"))
+    problems = [] if ids else [f"spec không có dòng AC nào trong `{ACCEPTANCE_HEADING.lstrip('# ')}`"]
+    evidence = section_body(text, EVIDENCE_HEADING)
+    unverified = section_body(text, UNVERIFIED_HEADING)
+    for heading, body in ((EVIDENCE_HEADING, evidence), (UNVERIFIED_HEADING, unverified)):
+        if body is None:
+            problems.append(f"thiếu mục `{heading.lstrip('# ')}`")
+    states = {}
+    for cells in table_rows(evidence or ""):
+        states.setdefault(plain_cell(cells[0]).upper(), []).append(plain_cell(cells[-1]))
+    missing = [i for i in ids if not states.get(i)]
+    repeated = [i for i in ids if len(states.get(i, [])) > 1]
+    invalid = [i for i in ids if len(states.get(i, [])) == 1 and states[i][0] not in (VERIFIED, UNVERIFIED)]
+    if evidence is not None and missing:
+        problems.append("thiếu dòng bằng chứng cho " + ", ".join(missing))
+    if repeated:
+        problems.append("có hơn một dòng cho " + ", ".join(repeated))
+    if invalid:
+        problems.append(f"trạng thái phải là `{VERIFIED}` hoặc `{UNVERIFIED}`: " + ", ".join(invalid))
+    lines = [line.strip() for line in (unverified or "").splitlines() if line.strip().strip("-*").strip()]
+    if unverified is not None and not lines:
+        problems.append(f"mục `{UNVERIFIED_HEADING.lstrip('# ')}` rỗng; ghi điều chưa kiểm và lý do, hoặc đúng dòng `Không có`")
+    unnamed = [i for i in ids if states.get(i) == [UNVERIFIED] and not mentions_id("\n".join(lines), i)]
+    if unverified is not None and lines and unnamed:
+        problems.append(f"mục `{UNVERIFIED_HEADING.lstrip('# ')}` chưa nêu lý do cho " + ", ".join(unnamed))
+    return problems
+
+
+def cmd_verification(root, args):
+    f = args.feature
+    if not SLUG_RE.match(f):
+        print(f"[err] Tên tính năng không hợp lệ: {f}")
+        return 1
+    problems = verification_problems(root, f)
+    if problems:
+        print(f"[err] {f}: " + "; ".join(problems))
+        return 1
+    print(f"[ok] {f}: intent/{f}/verification.md có đủ dòng cho mọi AC. Lệnh chỉ kiểm hình thức; người duyệt đọc nội dung.")
+    return 0
+
+
+def design_refs(root, spec_path):
+    with open(spec_path, encoding="utf-8") as fh:
+        body = section_body(HTML_COMMENT_RE.sub("", fh.read()), DESIGN_HEADING)
+    if body is None:
+        return None, []
+    checked, missing = [], []
+    for line in body.splitlines():
+        if NEW_FILE_MARK in line:
+            continue
+        for token in BACKTICK_RE.findall(line):
+            token = LOCATION_SUFFIX_RE.sub("", token.strip())
+            if not token or "://" in token or re.search(r"\s", token):
+                continue
+            if "/" not in token and not FILE_SUFFIX_RE.search(token):
+                continue
+            checked.append(token)
+            if not glob.glob(os.path.join(root, token.rstrip("/") or token)) and token not in missing:
+                missing.append(token)
+    return checked, missing
+
+
+def cmd_refs(root, args):
+    f = args.feature
+    if not SLUG_RE.match(f):
+        print(f"[err] Tên tính năng không hợp lệ: {f}")
+        return 1
+    spec = os.path.join(root, "intent", f, "spec.md")
+    if not os.path.isfile(spec):
+        print(f"[err] chưa có intent/{f}/spec.md (chạy /sdlc-spec {f})")
+        return 1
+    checked, missing = design_refs(root, spec)
+    section = DESIGN_HEADING.lstrip("# ")
+    if checked is None:
+        print(f"[warn] {f}: spec không có mục `{section}`, không có đường dẫn để đối chiếu.")
+        return 0
+    if missing:
+        print(f"[err] {f}: đường dẫn trong `{section}` không có trong repo: {', '.join(missing)}. "
+              f"Sửa đường dẫn, hoặc thêm `{NEW_FILE_MARK}` vào dòng của file sẽ tạo.")
+        return 1
+    if not checked:
+        print(f"[warn] {f}: mục `{section}` không có đường dẫn nào trong backtick.")
+        return 0
+    print(f"[ok] {f}: {len(checked)} đường dẫn trong `{section}` có trong repo.")
+    return 0
+
+
 def cmd_allow_close(root, args):
     path = os.path.join(root, ".sdlc", "jira-close.json")
     try:
@@ -1098,6 +1216,10 @@ def main(argv=None):
     tl.add_argument("files", nargs="+", help="file test, đường dẫn tính từ gốc repo")
     tv = sub.add_parser("tests-verify", allow_abbrev=False, help="0 khi test đã khóa còn nguyên và spec chưa chốt lại")
     tv.add_argument("feature")
+    vr = sub.add_parser("verification", allow_abbrev=False, help="kiểm hình thức intent/<feature>/verification.md")
+    vr.add_argument("feature")
+    rf = sub.add_parser("refs", allow_abbrev=False, help="đối chiếu đường dẫn trong `Thiết kế kỹ thuật` của spec với repo")
+    rf.add_argument("feature")
     kv = sub.add_parser("knowledge-verify", allow_abbrev=False, help="kích hoạt bài học khi check fail trước, pass sau khi sửa")
     kv.add_argument("id")
     kv.add_argument("--before", required=True, help="commit trước khi sửa, thường là commit thêm test tái hiện lỗi")
@@ -1112,7 +1234,8 @@ def main(argv=None):
                "unlock": cmd_unlock, "approve-plan": cmd_approve_plan, "allow-close": cmd_allow_close,
                "plan-review": cmd_plan_review, "knowledge-verify": cmd_knowledge_verify, "checks": cmd_checks,
                "knowledge-id": cmd_knowledge_id, "lessons-import": cmd_lessons_import,
-               "tests-lock": cmd_tests_lock, "tests-verify": cmd_tests_verify}[args.cmd]
+               "tests-lock": cmd_tests_lock, "tests-verify": cmd_tests_verify,
+               "verification": cmd_verification, "refs": cmd_refs}[args.cmd]
     try:
         return command(root, args)
     except BadDocsDir as exc:

@@ -111,7 +111,7 @@ READ_ONLY_COMMANDS = {
 }
 GIT_READ_ONLY = {"add", "blame", "cat-file", "commit", "diff", "grep", "log", "ls-files", "ls-tree", "rev-parse",
                  "show", "status"}
-TRACE_READ_ACTIONS = {"check", "status", "sources", "knowledge-id", "tests-verify"}
+TRACE_READ_ACTIONS = {"check", "status", "sources", "knowledge-id", "tests-verify", "verification", "refs"}
 AGENT_TRACE_ACTIONS = {"plan-review", "knowledge-verify", "checks"}
 FLAG_OPTIONS = {"json"}
 GRANT_PHRASES = {
