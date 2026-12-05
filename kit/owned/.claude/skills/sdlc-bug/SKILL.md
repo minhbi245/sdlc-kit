@@ -14,7 +14,7 @@ Gate chung của mọi làn: **test tái hiện lỗi đang fail được commit
 - Ghi tóm tắt vào `{docs}/_bugs/<KEY>.md` (bước tái hiện, mong đợi, thực tế, link). Không chép token, dữ liệu cá nhân trong log.
 
 ## 2. Tìm hành vi đúng
-Tìm điều khoản mô tả hành vi đúng, theo thứ tự: spec đã chốt `intent/<feature>/spec.md` → SRS (`{docs}/<feature>/srs/ba/` nếu SRS của BA, hoặc `{docs}/<feature>/srs/`) → AC trong user story → ticket tính năng. Ghi rõ: file + mã FR/AC + trích ngắn.
+Tìm điều khoản mô tả hành vi đúng, theo thứ tự: spec đã chốt `intent/<feature>/spec.md` → SRS (`{docs}/<feature>/srs/ba/` nếu SRS của BA, hoặc `{docs}/<feature>/srs/`) → AC trong user story → ticket tính năng. Ghi rõ: file + mã FR/AC + trích ngắn. Tính năng đã ship: hành vi đúng lấy từ AC, SRS và ticket, cách đang chạy lấy từ code; phần thiết kế kỹ thuật của spec lệch code thì ghi là một phát hiện, không coi là bằng chứng của bug.
 
 ## 3. Chọn làn (theo thứ tự)
 Cần tìm nguyên nhân trước khi chọn làn thì dùng `/ak-debug` nếu có cài.

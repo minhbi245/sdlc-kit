@@ -49,7 +49,7 @@ reviewers: []        # policy owner / tech lead đã duyệt
 - Phần đang nối và hệ quả về sau:
 
 ## Thiết kế kỹ thuật
-<!-- Module/file bị ảnh hưởng, luồng dữ liệu, component tái dùng/tạo mới. Interface, dữ liệu hay tập giá trị bị đổi: liệt kê nơi đang dùng. Ghi đường dẫn trong backtick; file sẽ tạo thì thêm (mới) vào dòng đó. `sdlc_trace.py refs <feature>` đối chiếu các đường dẫn này với repo. -->
+<!-- Module/file bị ảnh hưởng, luồng dữ liệu, component tái dùng/tạo mới. Interface, dữ liệu hay tập giá trị bị đổi: liệt kê nơi đang dùng. Ghi đường dẫn trong backtick; file sẽ tạo thì thêm (mới) vào dòng đó. `sdlc_trace.py refs <feature>` đối chiếu các đường dẫn này với repo. Mục này đúng tại lúc chốt; sau khi ship, code là nguồn sự thật cho cách làm, còn AC và "Phương án đã cân nhắc" vẫn là nguồn cho hành vi đúng và lý do chọn. -->
 
 ## Thay đổi dữ liệu / API
 <!-- Schema, migration (đảo ngược được không), endpoint, tương thích ngược. -->
