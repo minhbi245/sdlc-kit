@@ -1,0 +1,2 @@
+ak-brainstorm/SKILL.md
+ak-plan/references/solution-design.md
