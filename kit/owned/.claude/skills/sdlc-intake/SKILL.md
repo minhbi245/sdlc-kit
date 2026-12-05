@@ -25,7 +25,7 @@ Cần Atlassian MCP đã kết nối (`/mcp` để đăng nhập). Nếu không 
    - Ticket loại Bug → không gom vào tính năng; gợi ý `/sdlc-bug <KEY>`.
 4. **Phân loại** mỗi ticket:
    - **Sẵn sàng**: có vấn đề/mục tiêu rõ, phạm vi đủ để viết SRS.
-   - **Cần làm rõ**: thiếu mô tả, AC mơ hồ, mâu thuẫn với ticket khác, phụ thuộc chưa rõ. Ghi cụ thể câu cần hỏi và hỏi ai (reporter).
+   - **Cần làm rõ**: thiếu mô tả, AC mơ hồ, mâu thuẫn với ticket khác, phụ thuộc chưa rõ, hoặc ticket chỉ nêu cách làm mà không nêu vấn đề (hỏi nhu cầu phía sau). Ghi cụ thể câu cần hỏi và hỏi ai (reporter).
    - **Ngoài phạm vi / trùng**: lý do.
 5. **Gom tính năng**: nhóm theo epic/parent, rồi component, rồi độ gần về nội dung. Mỗi nhóm một slug kebab-case ngắn (`export-csv`, `loyalty-points`), dùng chung cho `intent/<feature>/` và `{docs}/<feature>/` của BA-Kit. Nếu BA-Kit đã có `{docs}/<feature>/` phù hợp thì dùng lại slug đó.
 6. **Báo cáo triage**: ghi `{docs}/_intake/<YYYY-MM-DD>-<slug-truy-vấn>.md` với JQL đã chạy, thời điểm, và bảng:
@@ -33,7 +33,7 @@ Cần Atlassian MCP đã kết nối (`/mcp` để đăng nhập). Nếu không 
    Trình bày bảng tóm tắt trong chat và **hỏi người dùng chọn tính năng nào để đưa vào pipeline**.
 7. **Với mỗi tính năng được chọn**:
    - Ghi `{docs}/<feature>/jira/snapshot.md`: mỗi ticket một mục (key, link, summary, status, `updated`, description rút gọn ≤ 30 dòng, AC gốc, comment quan trọng, attachment/link). Đây là bằng chứng nguồn mà spec lock sẽ băm, nên chỉ ghi dữ liệu từ Jira, không diễn giải.
-   - Tạo hoặc cập nhật `intent/<feature>/intent.md` từ `intent/_template/intent.md`: `source:` liệt kê key Jira, điền các mục từ ticket, đưa mọi điểm "cần làm rõ" vào "Câu hỏi mở", `status: draft`.
+   - Tạo hoặc cập nhật `intent/<feature>/intent.md` từ `intent/_template/intent.md`: `source:` liệt kê key Jira, điền các mục từ ticket, đưa mọi điểm "cần làm rõ" vào "Câu hỏi mở", `status: draft`. "Cơ sở của yêu cầu" và "Nhu cầu và giải pháp được đề xuất" chỉ chép từ ticket và comment, ghi nguồn là key hoặc link comment; nhu cầu ticket không nói thì để thành câu hỏi, không tự suy diễn.
    - Profile company: `srs_owner: ba`; ghi link + version SRS đã chốt và phần việc được giao vào intent. Ticket đã được PO/BA duyệt trên Jira thì ghi `status: accepted` **chỉ khi người dùng xác nhận**, kèm `owner:` là PO/BA trên ticket và `accepted_by:` là người xác nhận. Bước tiếp theo là `/sdlc-srs-import <feature>`.
    - Ticket ghi rõ rủi ro (thanh toán, dữ liệu, bảo mật) → `tier: L` trong intent.
    - Nếu ticket có link Claude Design (hoặc file thiết kế đính kèm): ghi mỗi link một phần tử vào `design:` của intent, giữ nguyên phần `#...` (ví dụ `design: [https://claude.ai/artifact/abc#android]`), và nhắc chạy `/sdlc-design-import <feature>`. Ticket không có thiết kế thì để `design: []`.

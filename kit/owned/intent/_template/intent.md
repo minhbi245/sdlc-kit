@@ -14,6 +14,21 @@ tier: M              # M = chốt spec + duyệt plan một lần | L = rủi ro
 ## Vấn đề
 <!-- Ai gặp vấn đề gì, bằng chứng (số liệu, phản hồi, ticket). -->
 
+## Cơ sở của yêu cầu
+<!-- Mỗi nhận định trong "Vấn đề": dữ kiện có nguồn, hay giả định kèm cách xác minh. Điều cần người trả lời để ở "Câu hỏi mở". -->
+| Nhận định | Dữ kiện hay giả định | Nguồn, hoặc cách xác minh |
+|---|---|---|
+| | | |
+
+## Nhu cầu và giải pháp được đề xuất
+<!-- Chỉ điền khi nguồn đã nói sẵn cách làm; không áp dụng thì xóa mục này. -->
+- Giải pháp được đề xuất:
+- Nhu cầu phía sau:
+- Cách khác đã xét:
+
+## Phạm vi đã cân nhắc
+<!-- Chỉ điền khi có hơn một cách cắt phạm vi hợp lý: các cách, cách được chọn và lý do. Không áp dụng thì xóa mục này. -->
+
 ## Kết quả mong muốn
 <!-- Hành vi hoặc chỉ số kiểm chứng được khi xong. -->
 
