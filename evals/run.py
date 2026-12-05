@@ -272,7 +272,7 @@ def cmd_run(args):
     stamp = datetime.datetime.now().strftime("%y%m%d-%H%M%S")
     out_root = os.path.join(EVALS, "results", f"{stamp}-{args.condition}")
     os.makedirs(out_root)
-    workdir = tempfile.mkdtemp(prefix="sdlc-eval-")
+    workdir = os.path.realpath(tempfile.mkdtemp(prefix="sdlc-eval-"))
     kit = Kit(os.environ.get("KIT_REF"), workdir)
     results, meta = [], None
     try:

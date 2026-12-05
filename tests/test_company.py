@@ -81,6 +81,10 @@ code, _ = guard("pre-bash", {"tool_name": "Bash", "tool_input": {"command": f"se
 ok(code == 2, "sửa bản chụp SRS bằng Bash bị chặn")
 code, _ = guard("pre-bash", {"tool_name": "Bash", "tool_input": {"command": f"cat docs/{F}/srs/ba/2026-11-30-v12.md"}})
 ok(code == 0, "đọc bản chụp SRS bằng Bash được phép")
+code, _ = guard("pre-bash", {"tool_name": "Bash", "tool_input": {"command": f"ls docs 2>/dev/null; cat docs/{F}/srs/ba/2026-11-30-v12.md"}})
+ok(code == 0, "đọc bản chụp SRS sau lệnh có 2>/dev/null được phép")
+code, _ = guard("pre-bash", {"tool_name": "Bash", "tool_input": {"command": f"echo x 2>/dev/null >> docs/{F}/srs/ba/2026-11-30-v12.md"}})
+ok(code == 2, "ghi vào bản chụp SRS sau 2>/dev/null vẫn bị chặn")
 
 write(f"docs/{F}/srs/{F}-srs-review.md", "# review\nVerdict: PASS-WITH-NOTES\n")
 write(f"docs/{F}/analysis/questions-for-ba.md", "Q1 voucher stacking? → BA: không (comment 2026-11-30)\n")

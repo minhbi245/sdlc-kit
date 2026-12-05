@@ -40,8 +40,9 @@ def result_text(block):
 
 
 def relative(path, repo):
-    if repo and path.startswith(repo.rstrip("/") + "/"):
-        return path[len(repo.rstrip("/")) + 1:]
+    for prefix in dict.fromkeys([repo, os.path.realpath(repo)] if repo else []):
+        if path.startswith(prefix.rstrip("/") + "/"):
+            return path[len(prefix.rstrip("/")) + 1:]
     home = os.path.expanduser("~")
     return "~" + path[len(home):] if path.startswith(home + "/") else path
 

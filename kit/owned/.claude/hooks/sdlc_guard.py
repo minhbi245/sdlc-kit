@@ -129,6 +129,7 @@ CONFIRM_MODES = {"default", "acceptEdits", "plan", "auto"}
 UNSAFE_SHELL_RE = re.compile(r"[$`\\\n\r]")
 BARE_PYTHON_RE = re.compile(r"^python3?(\.\d+)*$")
 WRITE_COMMAND = r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bln\b)"
+HARMLESS_REDIRECT_RE = re.compile(r"[0-9&]?>>?\s*/dev/null(?=[\s;|&)]|$)|[0-9]?>&[0-9]")
 GATED_DEFAULT = ["ak-plan", "ak-cook"]
 ALWAYS_GATED = {"sdlc-atoz"}
 BUILDS_CODE = {"ak-cook"} | ALWAYS_GATED
@@ -696,11 +697,12 @@ def check_secrets(rel, text, cfg):
 
 
 def check_bash(root, cmd, cfg):
-    if re.search(WRITE_COMMAND, cmd) and re.search(rf"{WRITE_COMMAND}.*{re.escape(ba_docs_dir(root))}/\S*/srs/ba/", cmd):
+    writes = HARMLESS_REDIRECT_RE.sub(" ", cmd)
+    if re.search(WRITE_COMMAND, writes) and re.search(rf"{WRITE_COMMAND}.*{re.escape(ba_docs_dir(root))}/\S*/srs/ba/", writes):
         block("The BA's SRS snapshot is human-owned and never edited; new SRS versions come in as new files via "
               "/sdlc-srs-import.")
     for pattern in cfg.get("tamper_command_patterns") or []:
-        if re.search(pattern, cmd):
+        if re.search(pattern, writes):
             block("This command would modify sdlc-kit's guardrails or delete broadly "
                   f"(matched `{pattern}`). Ask a human to do it.")
     for pattern in cfg.get("release_command_patterns") or []:

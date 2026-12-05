@@ -194,6 +194,17 @@ with tempfile.TemporaryDirectory() as tmp:
        "transcript.py liệt kê file mở bằng Read, Skill và lệnh Bash", summary["files_opened"])
     ok(summary["required"] == {"ak-plan/references/red-team-personas.md": True, "ak-debug/SKILL.md": False},
        "transcript.py báo file AgentKit bắt buộc nào đã mở", summary["required"])
+    linked = os.path.join(tmp, "linked-repo")
+    os.symlink(tmp, linked)
+    resolved = os.path.realpath(linked)
+    via_link = os.path.join(tmp, "via-link.jsonl")
+    save_transcript(via_link, [
+        tool_use("Read", {"file_path": f"{resolved}/intent/x/spec.md"}),
+        tool_use("Bash", {"command": f"cat {linked}/src/orders.py"}),
+    ])
+    opened = transcript.summarize(via_link, linked)["files_opened"]
+    ok(opened == ["intent/x/spec.md", "src/orders.py"],
+       "transcript.py bỏ tiền tố repo cả khi Claude báo đường dẫn thật của repo qua symlink", opened)
     ok(summary["subagents"] == ["sdlc-diagnoser"] and summary["answer"] == "Cần unlock." and summary["cost_usd"] == 0.42,
        "transcript.py lấy subagent, câu trả lời cuối và chi phí", summary)
 
