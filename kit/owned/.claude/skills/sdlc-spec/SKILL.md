@@ -27,7 +27,6 @@ Phương pháp lấy từ AgentKit đang cài: tìm `.claude/skills/<skill>/` r�
 2. **Viết `intent/<feature>/spec.md`** từ `intent/_template/spec.md`:
    - Bảng **Nguồn** với đường dẫn thật.
    - **Phạm vi lần này**: mỗi dòng R ↔ FR ↔ US ↔ SCR. Mọi FR trong SRS phải hoặc có trong bảng, hoặc nằm trong "Ngoài phạm vi" kèm lý do.
-   - **Phương án đã cân nhắc**: đọc `ak-brainstorm/SKILL.md` mục `## Option exploration` và `ak-plan/references/solution-design.md` mục `## Load-Bearing Assumptions`, áp lên code thật, ghi vào bảng của template. Không chạy cả workflow `ak-brainstorm`: spec là nơi lưu kết quả. Dự phòng: có cách nào khác thật sự? Mỗi cách dựa vào giả định nào và hỏng khi nào? Cách nào rẻ nhất để bỏ?
    - **Thiết kế kỹ thuật**: dựa trên code thật; nêu component trong design inventory map vào component nào của repo (tái dùng hay tạo mới). Interface, dữ liệu hay tập giá trị bị đổi thì liệt kê nơi đang dùng.
    - **Tiêu chí nghiệm thu**: lấy từ AC đã xác nhận; mỗi AC có cách kiểm chứng tự động. Nếu BA-Kit đã có `/test-cases` hoặc `/playwright-gen`, liên kết tới chúng.
    - **Cách có thể sai**: đọc dòng Failure Mode Analyst và Assumption Destroyer trong `ak-plan/references/red-team-personas.md`, tự áp hai góc nhìn này lên spec trong một lượt; không chạy subagent hay `/ak-plan red-team` (hạng L chạy bước đó trên plan sau khi chốt). Mỗi tình huống gắn AC hoặc FR và có cách kiểm chứng. Dự phòng: bước nào bị gián đoạn giữa chừng? Giả định nào có thể không còn đúng? Kết quả nào trông hợp lệ mà sai nhu cầu?

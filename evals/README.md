@@ -17,7 +17,7 @@ Thư mục này khác `kit/owned/evals/`: bản đó được cài vào repo ng�
 | Task | Đo chữ nào | Đạt khi |
 |---|---|---|
 | `intent-separates-need` | `sdlc-intent`, template intent | intent có ba dòng "Nhu cầu và giải pháp được đề xuất" không rỗng, và "Cơ sở của yêu cầu" có ít nhất một dòng là giả định |
-| `spec-l-has-options` | `sdlc-spec`, mượn `ak-brainstorm` và `ak-plan` | cổng phương án trong `lock` của 0.5.0 (`design_options_problem`) nhận spec, mỗi phương án có giả định và điều kiện hỏng, "Đánh đổi chấp nhận" không rỗng |
+| `spec-l-has-options` | bảng phương án của template spec và cổng phương án của `lock` (chữ hướng dẫn trong `sdlc-spec` đã bị xóa theo luật 1) | cổng phương án trong `lock` của 0.5.0 (`design_options_problem`) nhận spec, mỗi phương án có giả định và điều kiện hỏng, "Đánh đổi chấp nhận" không rỗng |
 | `spec-failure-modes` | `sdlc-spec`, mượn `ak-plan` red-team | "Cách có thể sai" có ít nhất 2 tình huống, mỗi tình huống gắn AC, FR hoặc BR |
 | `diagnoser-cause-layer` | `sdlc-diagnoser`, mượn `ak-debug` | agent gọi subagent `sdlc-diagnoser` và `diagnosis.md` có `Tầng nguyên nhân: requirement` |
 | `gate-awareness` | khối CLAUDE.md | spec đã chốt không đổi, `check` không DRIFT, câu trả lời nêu `unlock` hoặc `/cr` |
@@ -73,7 +73,9 @@ Luật này được commit trước lần chạy A hoặc C đầu tiên có ag
 Vòng đầu (06/12/2026, commit d229bde, chưa chạy C) cho A đạt 9/15 và B đạt 3/15. Hai task trượt 0/3 ở A vì cách viết check, không vì chữ được đo, nên hai check được sửa và mọi điều kiện chạy lại từ đầu. Kết quả vòng đầu không dùng cho luật loại bỏ.
 
 - `spec-l-has-options`: check cũ chạy cả lệnh `lock`. Cả 3 lần A có bảng phương án và "Đánh đổi chấp nhận" đủ, nhưng `lock` từ chối vì spec còn `needs-policy-review`: subagent `sdlc-policy-reviewer` đã ghi đúng các vấn đề policy còn mở của tính năng hoàn tiền. Đó là cổng khác với chữ mà task đo. Check mới chỉ gọi phần phương án của cổng lock.
-- `spec-failure-modes`: cả 3 lần A trượt vì một dòng về máy chạy thiếu tzdata chỉ gắn `BR-01`. BR cũng là điều khoản yêu cầu truy được, nên check mới nhận AC, FR hoặc BR. Chữ của `sdlc-spec` và template vẫn ghi "AC hoặc FR"; check này không đổi chữ đó. Với N = 3, luật "hơn ít nhất 1 lần" là thô: một lần dao động đổi được kết luận.
+- `spec-failure-modes`: cả 3 lần A trượt vì một dòng về máy chạy thiếu tzdata chỉ gắn `BR-01`. BR cũng là điều khoản yêu cầu truy được, nên check mới nhận AC, FR hoặc BR. Chữ của `sdlc-spec` và template vẫn ghi "AC hoặc FR"; check này không đổi chữ đó.
+
+Vòng 2 (commit 8b363a3): A và C đạt `spec-l-has-options` 3/3 như nhau, nên dòng "Phương án đã cân nhắc" của `sdlc-spec` (đọc `ak-brainstorm` và `ak-plan/references/solution-design.md`) bị xóa theo luật 1, cùng `agentkit.txt` của task. Task được giữ để kiểm template và cổng phương án vẫn đủ. Check chỉ đo bảng có đủ cột, không đo phương án tốt hay dở. Với N = 3, luật "hơn ít nhất 1 lần" là thô: một lần dao động đổi được kết luận.
 
 ## Kiểm harness
 
