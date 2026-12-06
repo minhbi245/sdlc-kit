@@ -60,7 +60,8 @@ with tempfile.TemporaryDirectory() as tmp:
     def feature(name, tier, source):
         write(repo, f"intent/{name}/intent.md",
               f"---\nid: {name}\nstatus: accepted\nsource: [{source}]\n---\n# Intent\n")
-        write(repo, f"intent/{name}/spec.md", f"---\nstatus: draft\ntier: {tier}\nsrs_version: v1\n---\n# Spec\n")
+        write(repo, f"intent/{name}/spec.md", f"---\nstatus: draft\ntier: {tier}\nsrs_version: v1\n---\n# Spec\n"
+              "## Phương án đã cân nhắc\n| Phương án |\n|---|\n| Dùng lại luồng hiện có |\n| Viết luồng mới |\n")
         write(repo, f"docs/{name}/srs/{name}-srs-review.md", f"SRS: docs/{name}/srs/ba/srs-v1.md\nVerdict: PASS\n")
         write(repo, f"docs/{name}/srs/ba/srs-v1.md", "# SRS v1\n")
 

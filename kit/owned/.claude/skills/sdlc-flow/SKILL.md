@@ -1,6 +1,6 @@
 ---
 name: sdlc-flow
-description: Điều phối vòng SDLC AI-native kết hợp BA-Kit và AgentKit, theo profile (personal - Claude làm BA; company - BA công ty sở hữu SRS trên Confluence) và theo hạng (S việc nhỏ, M tính năng thường, L rủi ro cao), kể cả bug. Đọc trạng thái artifact, nói bước tiếp theo, lệnh chính xác và ai cần duyệt. Dùng khi hỏi "làm tiếp gì", "/sdlc-flow", "/sdlc-flow status", hoặc bắt đầu một việc mới.
+description: Nói bước tiếp theo, lệnh chính xác và ai cần duyệt cho một tính năng hoặc bug. Dùng khi hỏi "làm tiếp gì", gõ /sdlc-flow hoặc /sdlc-flow status, hoặc bắt đầu một việc mới.
 ---
 
 # /sdlc-flow — bước tiếp theo trong vòng SDLC
@@ -10,7 +10,7 @@ Thư mục tài liệu BA của repo này: `{docs}/` (`docs_dir` trong `.ba-kit/
 Bạn là người điều phối, không phải người viết code. Đọc artifact, xác định giai đoạn, nói bước tiếp theo, ai duyệt, lệnh chính xác. Chỉ tự chạy bước tiếp theo khi nó không cần người duyệt và người dùng bảo "làm luôn".
 
 ## Cách dùng
-- `/sdlc-flow <slug>`; `/sdlc-flow status` (chạy `.sdlc/bin/sdlc_trace.py status`: tier, srs owner, intent, review, spec, lock, plan).
+- `/sdlc-flow <slug>`; `/sdlc-flow status` (chạy `.sdlc/bin/sdlc_trace.py status`).
 - Việc mới chưa có slug: phân loại trước (bên dưới).
 
 ## Phân loại việc mới
@@ -23,10 +23,9 @@ Bạn là người điều phối, không phải người viết code. Đọc ar
 Không chắc S hay M: chọn M. Không chắc M hay L: chọn L.
 
 ## Đọc trạng thái một tính năng
-1. `.sdlc/bin/sdlc_trace.py check <slug>`: `[ok]` đã chốt, `[--]` chưa, `[DRIFT]` nguồn đổi sau khi chốt.
-2. `intent.md` (`status`, `srs_owner`, `tier`), `spec.md` (`status`, `tier`, `risk`, `srs_version`), `plan-ref.md`.
-3. `{docs}/<slug>/`: `jira/snapshot.md`, `srs/ba/` (bản chụp SRS của BA), `srs/<slug>-spec.md`, `srs/<slug>-srs-review.md` (`Verdict:`), `analysis/questions-for-ba.md`, user story + AC, `design/design-inventory.md`.
-4. Git/PR: nhánh, commit chưa push, `gh pr status`, `gh pr checks`.
+1. `.sdlc/bin/sdlc_trace.py status --json` và `check <slug>`: hạng, chủ SRS, intent, review, spec, lock, plan, DRIFT.
+2. `{docs}/<slug>/`: `jira/snapshot.md`, `srs/ba/` (bản chụp SRS của BA), `srs/<slug>-spec.md`, `srs/<slug>-srs-review.md` (`Verdict:`), `analysis/questions-for-ba.md`, user story + AC, `design/design-inventory.md`.
+3. Git/PR: nhánh, commit chưa push, `gh pr status`, `gh pr checks`.
 
 ## Điều hướng: phân tích (khác nhau theo profile)
 **Personal — Claude + BA-Kit viết SRS**
@@ -57,7 +56,8 @@ BA-Kit không viết lại SRS, user story hay AC chính thức ở profile comp
 | Review PASS/PASS-WITH-NOTES, chưa có spec | `/sdlc-spec <slug>` | `/sdlc-spec <slug>` |
 | spec `needs-policy-review` | Chờ policy owner | Chờ policy owner |
 | Spec draft | `/ak-plan --tdd intent/<slug>/spec.md` (được phép trước khi chốt), ghi `plan-ref.md` → **người đọc spec + plan rồi chốt `sdlc_trace.py lock <slug> --by "<Tên>"`** (một lần duyệt cả hai). Thêm `--autopilot` để giao tự chạy: `/sdlc-atoz` không hỏi lại, được push nhánh tính năng, mở PR, comment QA theo mẫu và chuyển ticket của tính năng sang chờ test; `--autopilot=push,pr` để cấp ít hơn | **Người chốt `lock`**; `--autopilot=push,pr,qa-comment,qa-transition,plan-review` giao luôn duyệt plan cho review tự động |
-| Đã chốt, chưa có plan | `/ak-plan --tdd …` (plan sau khi chốt: không cần duyệt riêng) | `/ak-plan --hard intent/<slug>/spec.md` → `/ak-plan red-team` → `/ak-plan validate` → **người duyệt `sdlc_trace.py approve-plan <slug> --by "<Tên>"`**; lock có `plan-review` thì `/sdlc-atoz` tự review và ghi `plan-review`, report `BLOCKED` thì dừng hỏi người |
+| Đã chốt, chưa có plan | `/ak-plan --tdd …` (plan sau khi chốt: không cần duyệt riêng); hoặc đường không plan (điều kiện ở `/sdlc-spec`): `/ak-test create` theo bảng AC → **người đọc test rồi chạy `sdlc_trace.py tests-lock <slug> --by "<Tên>" <file>...`** | `/ak-plan --hard intent/<slug>/spec.md` → `/ak-plan red-team` → `/ak-plan validate` → **người duyệt `sdlc_trace.py approve-plan <slug> --by "<Tên>"`**; lock có `plan-review` thì `/sdlc-atoz` tự review và ghi `plan-review`, report `BLOCKED` thì dừng hỏi người |
+| Đã chốt, đã khóa test | `/sdlc-atoz <slug>`, hoặc `/ak-cook intent/<slug>/spec.md --fast` rồi `/ak-code-review` ở phiên mới; ghi `intent/<slug>/verification.md` trong lúc làm; `sdlc_trace.py tests-verify <slug>` và `sdlc_trace.py verification <slug>` exit 0 trước khi mở PR | Không áp dụng: hạng L luôn có plan đã duyệt |
 | Sẵn sàng code | `claude --worktree <slug>` → `/ak-cook <plan.md> --tdd`; hoặc giao trọn: `/sdlc-atoz <slug>` (một lần Confirm, hoặc không hỏi khi lock có `--autopilot`; tự chạy tới PR, mỗi AC có bằng chứng) | như M; `/sdlc-atoz` chạy đúng plan đã duyệt |
 | Code xong | `/ak-test`, `/ak-code-review --pending`, BA-Kit `/doc-drift <slug>` | như M |
 | Review sạch | `/ak-ship` → PR → CI review + **đồng nghiệp approve**. Có `intent/<slug>/issue-ref.md` thì dặn `/ak-ship` dùng đúng issue đó, không tìm hay tạo issue mới, PR ghi `Refs <KEY>` và `Refs #<số>`; profile company không ghi `Closes` (template của ak-ship mặc định `Closes`, GitHub sẽ đóng issue lúc merge, trước khi QA test). Không dùng `--merge`: PR cần đồng nghiệp approve | như M |
@@ -67,11 +67,6 @@ BA-Kit không viết lại SRS, user story hay AC chính thức ở profile comp
 | Sự cố / lỗi lặp | `/sdlc-lesson` | như M |
 
 Sau `/ak-plan`, ghi đường dẫn plan vào `intent/<slug>/plan-ref.md` (một dòng; agent được ghi).
-
-## Cổng tự động (hook)
-- `/ak-plan`: hạng M cần có spec; hạng L cần spec đã chốt. `/ak-cook`: cần spec đã chốt; hạng L cần thêm plan đã duyệt. `/sdlc-atoz`: như `/ak-cook`, luôn phải gắn tính năng, và hạng L bị chặn khi plan sửa sau khi duyệt. Mọi lệnh bị chặn khi DRIFT.
-- Spec có `risk` luôn là hạng L. Việc không gắn tính năng (hạng S) không bị cổng.
-- Người có thể bỏ qua cổng có chủ đích bằng `--sdlc-skip-gate` (Claude không dùng được).
 
 ## Chạy song song bằng sub-session (phiên con)
 - **Phiên cha = điều phối** ở thư mục chính: `/sdlc-flow status`, `/sdlc-intake`, nhận kết quả. Không tự code.
@@ -83,8 +78,7 @@ Sau `/ak-plan`, ghi đường dẫn plan vào `intent/<slug>/plan-ref.md` (một
 
 ## Nguyên tắc
 - Không vượt cổng người duyệt; không hạ hạng L xuống M.
-- Khi tới bước người chốt (lock, unlock, approve-plan, allow-close): hỏi người dùng bằng hộp lựa chọn và hỏi tên ghi vào `--by`; người chọn đồng ý thì chạy đúng một lệnh `.sdlc/bin/sdlc_trace.py …` đứng riêng. Hook hiện hộp xác nhận, người bấm cho phép. Ở chế độ `bypassPermissions`/`dontAsk` hook chặn: đưa lệnh cho người tự chạy trong terminal.
-- Profile company: không sửa SRS/story/AC/trạng thái của BA; mọi thứ gửi BA là comment người dùng đã duyệt.
+- Khi tới bước người chốt (lock, unlock, approve-plan, tests-lock, allow-close): hỏi người dùng bằng hộp lựa chọn và hỏi tên ghi vào `--by`; người chọn đồng ý thì chạy lệnh `.sdlc/bin/sdlc_trace.py …`.
 
 ## Định dạng trả lời
 ```

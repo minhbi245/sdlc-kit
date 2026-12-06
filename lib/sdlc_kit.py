@@ -238,14 +238,35 @@ def detect_agentkit(target):
 
 
 ATOZ_FILES = ["SKILL.md", "references/autonomous-orchestration.md", "references/prerequisites-checklist.md"]
+AGENTKIT_BORROWS = [
+    ("ak-plan", "references/red-team-personas.md", ("Failure Mode Analyst", "Assumption Destroyer"),
+     "/sdlc-spec (mục \"Cách có thể sai\")"),
+    ("ak-debug", "references/systematic-debugging.md", ("## Phase 1", "## Phase 2", "## Phase 3"),
+     "agent sdlc-diagnoser"),
+]
+
+
+def file_contains(path, texts):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            content = fh.read()
+    except OSError:
+        return False
+    return all(text in content for text in texts)
+
+
+def find_agentkit_skill(target, name, files, markers=None):
+    markers = markers or {}
+    for scope, skills_dir in skill_scopes(target):
+        base = os.path.join(skills_dir, name)
+        if (all(os.path.exists(os.path.join(base, rel)) for rel in files)
+                and all(file_contains(os.path.join(base, rel), texts) for rel, texts in markers.items())):
+            return f"scope {scope}: {base}"
+    return None
 
 
 def find_atoz(target):
-    for scope, skills_dir in skill_scopes(target):
-        base = os.path.join(skills_dir, "ak-atoz")
-        if all(os.path.exists(os.path.join(base, rel)) for rel in ATOZ_FILES):
-            return f"scope {scope}: {base}"
-    return None
+    return find_agentkit_skill(target, "ak-atoz", ATOZ_FILES)
 
 
 def agentkit_present(ak):
@@ -1191,6 +1212,11 @@ def doctor(target):
                   "lẫn ~/.claude/skills (có thể là plugin; chạy `ak` doctor để kiểm tra)", "warn")
         if ak["scopes"] == ["user"]:
             say("info", "AgentKit chỉ có ở scope user: đồng nghiệp, CI và cloud thread không có /ak-*.")
+        for skill, rel, markers, user in AGENTKIT_BORROWS:
+            where = find_agentkit_skill(target, skill, [rel], {rel: markers})
+            check(where, f"có {skill}/{rel} cho {user} ({where})",
+                  f"{skill}/{rel} không có hoặc không còn {', '.join(f'`{m}`' for m in markers)} ở .claude/skills "
+                  f"lẫn ~/.claude/skills: {user} dùng câu hỏi dự phòng thay cho phương pháp mượn từ AgentKit.", "warn")
     else:
         say("info", "Không thấy AgentKit ở scope project lẫn user; /sdlc-flow dùng plan mode gốc.")
     atoz = find_atoz(target)

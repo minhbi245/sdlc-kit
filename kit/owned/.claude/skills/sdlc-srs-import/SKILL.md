@@ -1,6 +1,6 @@
 ---
 name: sdlc-srs-import
-description: Nhập SRS do BA công ty viết trên Confluence, đúng version BA đã chốt cho ticket Jira, thành bản chụp chỉ đọc trong {docs}/<feature>/srs/ba/. Dùng khi gõ /sdlc-srs-import, khi profile là company và tính năng chưa có bản chụp SRS, hoặc khi BA thông báo version SRS mới trong ticket.
+description: Nhập SRS của BA công ty từ Confluence thành bản chụp chỉ đọc. Dùng khi gõ /sdlc-srs-import, khi profile company và tính năng chưa có bản chụp SRS, hoặc BA báo version SRS mới trong ticket.
 ---
 
 # /sdlc-srs-import — bản chụp SRS của BA (profile company)

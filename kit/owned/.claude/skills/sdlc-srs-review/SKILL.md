@@ -1,11 +1,15 @@
 ---
 name: sdlc-srs-review
-description: Phân tích SRS trước khi chốt spec. SRS tự viết (profile personal) - review đầy đủ, nhất quán, mơ hồ, kiểm chứng được. SRS của BA (profile company) - readiness review cho đúng phần việc được giao - cắt phạm vi, kiểm tra đủ để code và test, dùng BA-Kit /gap, soạn câu hỏi gửi BA. Kết luận PASS / PASS-WITH-NOTES / BLOCKED. Dùng khi gõ /sdlc-srs-review <feature> hoặc trước /sdlc-spec.
+description: Phân tích SRS trước khi chốt spec, kết luận PASS, PASS-WITH-NOTES hoặc BLOCKED. Dùng khi gõ /sdlc-srs-review <feature>, hoặc trước /sdlc-spec.
 ---
 
 # /sdlc-srs-review — phân tích SRS trước khi chốt spec
 
 Thư mục tài liệu BA của repo này: `{docs}/` (`docs_dir` trong `.ba-kit/config`, mặc định `docs`; installer điền lúc cài, đổi `docs_dir` thì chạy lại `install.sh`).
+
+- **Phase này giải quyết:** biết SRS đã đủ rõ và đúng để chốt spec chưa, trước khi có code.
+- **Câu hỏi cần trả lời:** mình hiểu phạm vi giống người viết chưa? Điểm chưa rõ nào tự trả lời được từ hệ thống, điểm nào phải người quyết? Điều gì chặn việc chốt spec?
+- **Đạt khi:** file review có dòng `Verdict:`, mục "Hiểu phạm vi" đã được người xác nhận, mỗi câu hỏi về hệ thống có bằng chứng hoặc lý do còn mở.
 
 ## Chọn chế độ
 Chạy `.sdlc/bin/sdlc_trace.py status` và xem cột `srs` của tính năng (hoặc `srs_owner` trong intent, mặc định theo `profile` trong `.sdlc/config.json`):
@@ -28,7 +32,7 @@ Chạy `.sdlc/bin/sdlc_trace.py status` và xem cột `srs` của tính năng (h
    - **Quyết định nghiệp vụ** (quy tắc, ưu tiên, câu chữ, hành vi mong muốn mà hệ thống hiện có không quyết định được): hỏi BA (readiness) hoặc người dùng, BA-Kit `/meet` (review). Không đoán.
    Chỉ câu hỏi quyết định nghiệp vụ chưa có trả lời mới được tính là BLOCKER vì câu hỏi.
 6. **Phân mức**: BLOCKER (không thể chốt spec), MAJOR (nên giải quyết trước khi chốt), MINOR.
-7. **Ghi `{docs}/<feature>/srs/<feature>-srs-review.md`** với dòng `Verdict:` chính xác (`sdlc_trace.py lock` đọc dòng này): BLOCKER > 0 → `BLOCKED`; chỉ MAJOR/MINOR → `PASS-WITH-NOTES`; không có gì đáng kể → `PASS`. Chế độ readiness: dòng `SRS:` ghi đường dẫn bản chụp đã review; `lock` từ chối khi đó không phải bản chụp mới nhất trong `{docs}/<feature>/srs/ba/`, nên mỗi lần import version mới phải review lại.
+7. **Ghi `{docs}/<feature>/srs/<feature>-srs-review.md`** theo `references/review-template.md`, với dòng `Verdict:` chính xác (`sdlc_trace.py lock` đọc dòng này): BLOCKER > 0 → `BLOCKED`; chỉ MAJOR/MINOR → `PASS-WITH-NOTES`; không có gì đáng kể → `PASS`. Chế độ readiness: dòng `SRS:` ghi đường dẫn bản chụp đã review; `lock` từ chối khi đó không phải bản chụp mới nhất trong `{docs}/<feature>/srs/ba/`, nên mỗi lần import version mới phải review lại.
 
 ## Chế độ review (SRS tự viết)
 | Nhóm | Câu hỏi |
@@ -52,34 +56,9 @@ Mục tiêu: **phần mình nhận đã đủ rõ để code và test chưa** �
 | Luồng lỗi, biên | Rỗng, trùng, quá giới hạn, đồng thời, hết phiên, không quyền — SRS nói gì? |
 | Mâu thuẫn | SRS ↔ ticket, SRS ↔ thiết kế, SRS ↔ **code hiện có** (hành vi hiện tại, ràng buộc DB, API đang dùng) |
 | Ảnh hưởng kỹ thuật | Migration dữ liệu cũ, tương thích ngược, hiệu năng, phụ thuộc team khác |
-Đầu ra thêm:
-- **`{docs}/<feature>/analysis/questions-for-ba.md`**: chỉ gồm câu hỏi quyết định nghiệp vụ (bước 5); mỗi câu hỏi trích đúng đoạn SRS (mã + version), nêu vì sao cần, đưa 2–3 phương án nếu có thể, đánh dấu câu nào chặn việc code.
-- **AC đề xuất** cho chỗ thiếu (có thể dùng `/ac`) ghi trong file câu hỏi, gắn nhãn "đề xuất, chờ BA duyệt".
-- Comment Jira gửi BA: soạn sẵn từ file câu hỏi; **chỉ đăng khi người dùng đồng ý**. Đăng bằng `contentFormat: "html"`, mở đầu bằng mention BA: `<p><span data-type="mention" data-user-id="<accountId>">@<Tên></span> ...</p>`. Lấy `accountId` theo thứ tự: `ba_contact.account_id` trong `.sdlc/config.json`; người chốt SRS ghi trong intent hoặc `{docs}/<feature>/jira/snapshot.md`; cuối cùng tra `lookupJiraAccountId` theo `ba_contact.name` (hoặc tên người dùng nêu) và **hỏi người dùng xác nhận đúng người** (tra theo tên có thể ra nhiều người). Không tự đặt `accountId`; chưa xác định được thì viết `@<Tên>` dạng chữ thường và báo người dùng. Bản nháp trình người dùng hiện tên và `accountId` sẽ được tag. Không sửa story/AC/trạng thái trên Jira hay trang Confluence (profile company: hook chặn).
+Đầu ra thêm, đọc `references/questions-for-ba.md` trước khi viết:
+- **`{docs}/<feature>/analysis/questions-for-ba.md`**: chỉ câu hỏi quyết định nghiệp vụ (bước 5), kèm AC đề xuất gắn nhãn "đề xuất, chờ BA duyệt".
+- Comment Jira gửi BA: **chỉ đăng khi người dùng đồng ý**; không tự đặt `accountId` của người được tag; không sửa story, AC, trạng thái hay trang Confluence của BA.
 - Câu hỏi chặn chưa được BA trả lời → `BLOCKED`. BA trả lời trong comment → ghi câu trả lời (link comment) vào file câu hỏi, chạy lại. BA sửa trang → `/sdlc-srs-import` version mới, chạy lại.
 
-## Mẫu file review
-```markdown
-# SRS review: <feature>
-Ngày: YYYY-MM-DD · Chế độ: review | readiness · SRS: <đường dẫn> (<version hoặc git sha>)
-Verdict: PASS | PASS-WITH-NOTES | BLOCKED
-Phạm vi (readiness): FR-.. , AC-.. · Phụ thuộc: ...
-Tóm tắt: <2–3 dòng>
-
-## Hiểu phạm vi
-<bản nêu lại bằng lời thường, tối đa 6 dòng>
-Xác nhận: <tên> · YYYY-MM-DD
-
-## Đã tự trả lời
-| Câu hỏi | Trả lời | Bằng chứng (file:dòng, lệnh và kết quả) |
-|---|---|---|
-
-## Phát hiện
-| ID | Mức | Nhóm | Vị trí | Vấn đề | Đề xuất / câu hỏi / lệnh |
-|---|---|---|---|---|---|
-
-## Ma trận truy vết
-| Jira | FR | US / AC | Màn hình | Kiểm chứng dự kiến |
-|---|---|---|---|---|
-```
 Bàn giao: kết luận, số phát hiện theo mức, số câu đã tự trả lời, câu hỏi chặn (nếu có), và bước tiếp theo (`/sdlc-spec <feature>` khi PASS/PASS-WITH-NOTES).

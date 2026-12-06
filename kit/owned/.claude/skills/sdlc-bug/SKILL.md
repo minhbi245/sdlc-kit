@@ -1,6 +1,6 @@
 ---
 name: sdlc-bug
-description: Phân loại và bắt đầu sửa một bug - đọc ticket Jira, tìm điều khoản SRS/spec mô tả hành vi đúng, chọn làn (hotfix, làm rõ trước, hạng L, hạng S), tạo nhánh, viết test tái hiện lỗi đang fail trước khi sửa code. Dùng khi gõ /sdlc-bug <KEY>, khi người dùng báo lỗi, dán ticket bug, hoặc nói "fix bug".
+description: Bắt đầu sửa một bug theo ticket. Dùng khi gõ /sdlc-bug <KEY>, khi người dùng báo lỗi, dán ticket bug, hoặc nói "fix bug".
 ---
 
 # /sdlc-bug — phân làn và sửa bug
@@ -14,15 +14,17 @@ Gate chung của mọi làn: **test tái hiện lỗi đang fail được commit
 - Ghi tóm tắt vào `{docs}/_bugs/<KEY>.md` (bước tái hiện, mong đợi, thực tế, link). Không chép token, dữ liệu cá nhân trong log.
 
 ## 2. Tìm hành vi đúng
-Tìm điều khoản mô tả hành vi đúng, theo thứ tự: spec đã chốt `intent/<feature>/spec.md` → SRS (`{docs}/<feature>/srs/ba/` nếu SRS của BA, hoặc `{docs}/<feature>/srs/`) → AC trong user story → ticket tính năng. Ghi rõ: file + mã FR/AC + trích ngắn.
+Tìm điều khoản mô tả hành vi đúng, theo thứ tự: spec đã chốt `intent/<feature>/spec.md` → SRS (`{docs}/<feature>/srs/ba/` nếu SRS của BA, hoặc `{docs}/<feature>/srs/`) → AC trong user story → ticket tính năng. Ghi rõ: file + mã FR/AC + trích ngắn. Tính năng đã ship: hành vi đúng lấy từ AC, SRS và ticket, cách đang chạy lấy từ code; phần thiết kế kỹ thuật của spec lệch code thì ghi là một phát hiện, không coi là bằng chứng của bug.
 
 ## 3. Chọn làn (theo thứ tự)
+Cần tìm nguyên nhân trước khi chọn làn thì dùng `/ak-debug` nếu có cài.
+
 | Câu hỏi | Có → làn |
 |---|---|
 | Production đang lỗi, người dùng đang bị ảnh hưởng? | **Hotfix** |
 | Không tìm được điều khoản, hoặc điều khoản mơ hồ/mâu thuẫn? | **Làm rõ trước** |
 | Điều khoản nói hành vi hiện tại là đúng? | **Đúng thiết kế** (không sửa) |
-| Dữ liệu hỏng, thanh toán, bảo mật, hoặc cách sửa đổi schema/API/kiến trúc? | **Hạng L** |
+| Dữ liệu hỏng, thanh toán, bảo mật, cách sửa đổi schema/API/kiến trúc, hoặc nguyên nhân nằm ở thiết kế đã chốt (sửa đúng thì phải đổi phần thiết kế của spec)? | **Hạng L** |
 | Còn lại | **Hạng S** |
 
 Báo người dùng làn đã chọn và lý do trong 2 dòng trước khi làm tiếp. Không chắc giữa hai làn: chọn làn chặt hơn.

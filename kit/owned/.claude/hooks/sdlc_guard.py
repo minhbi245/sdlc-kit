@@ -99,10 +99,11 @@ LOCK_FILE_RE = re.compile(r"^intent/([^/]+)/(spec\.lock\.json|lock-log\.md)$")
 LOCKED_SPEC_RE = re.compile(r"^intent/([^/]+)/spec\.md$")
 KNOWLEDGE_FILE_RE = re.compile(r"^knowledge/[^/]+\.md$")
 PLAN_REVIEW_RE = re.compile(r"^intent/([^/]+)/plan-review\.json$")
+TESTS_LOCK_RE = re.compile(r"^intent/([^/]+)/tests-lock\.json$")
 COPY_COMMANDS = {"cp", "mv", "ln", "install", "rsync", "ditto"}
 VERIFIED_KEYS = ("verified_before", "verified_after", "verified_at")
-HUMAN_ACTION_RE = re.compile(r"sdlc_trace\.py\s+(--root\s+\S+\s+)?(lock|unlock|approve-plan|allow-close)\b")
-HUMAN_RECORD_RE = re.compile(r"sdlc_trace|spec[.?*\[\]]+lock|lock-log[.?*\[\]]|jira-close[.?*\[\]]|plan-review[.?*\[\]]")
+HUMAN_ACTION_RE = re.compile(r"sdlc_trace\.py\s+(--root\s+\S+\s+)?(lock|unlock|approve-plan|allow-close|tests-lock)\b")
+HUMAN_RECORD_RE = re.compile(r"sdlc_trace|spec[.?*\[\]]+lock|lock-log[.?*\[\]]|jira-close[.?*\[\]]|plan-review[.?*\[\]]|tests-lock[.?*\[\]]")
 READ_ONLY_COMMANDS = {
     "cat", "head", "tail", "ls", "wc", "grep", "egrep", "fgrep", "rg", "jq", "diff", "cmp", "stat", "file",
     "test", "[", "echo", "printf", "cd", "pwd", "true", "shasum", "sha256sum", "md5", "md5sum", "readlink",
@@ -110,7 +111,7 @@ READ_ONLY_COMMANDS = {
 }
 GIT_READ_ONLY = {"add", "blame", "cat-file", "commit", "diff", "grep", "log", "ls-files", "ls-tree", "rev-parse",
                  "show", "status"}
-TRACE_READ_ACTIONS = {"check", "status", "sources", "knowledge-id"}
+TRACE_READ_ACTIONS = {"check", "status", "sources", "knowledge-id", "tests-verify", "verification", "refs"}
 AGENT_TRACE_ACTIONS = {"plan-review", "knowledge-verify", "checks"}
 FLAG_OPTIONS = {"json"}
 GRANT_PHRASES = {
@@ -122,11 +123,13 @@ GRANT_PHRASES = {
 }
 SHELL_SEPARATORS = {";", "&&", "||", "|", "&", "(", ")"}
 HUMAN_MANUAL = ("Ask the user to run `.sdlc/bin/sdlc_trace.py lock|unlock|approve-plan <feature> --by <name>` "
-                "(or `allow-close <KEY>` for a Jira Done/Cancel) in their own terminal.")
+                "(`tests-lock <feature> --by <name> <file>...` to lock tests, or `allow-close <KEY>` for a Jira "
+                "Done/Cancel) in their own terminal.")
 CONFIRM_MODES = {"default", "acceptEdits", "plan", "auto"}
 UNSAFE_SHELL_RE = re.compile(r"[$`\\\n\r]")
 BARE_PYTHON_RE = re.compile(r"^python3?(\.\d+)*$")
 WRITE_COMMAND = r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bln\b)"
+HARMLESS_REDIRECT_RE = re.compile(r"[0-9&]?>>?\s*/dev/null(?=[\s;|&)]|$)|[0-9]?>&[0-9]")
 GATED_DEFAULT = ["ak-plan", "ak-cook"]
 ALWAYS_GATED = {"sdlc-atoz"}
 BUILDS_CODE = {"ak-cook"} | ALWAYS_GATED
@@ -626,6 +629,28 @@ def gate(root, cfg, name, args, who):
                   f"`.sdlc/bin/sdlc_trace.py approve-plan {feature} --by <name>`.")
 
 
+def check_locked_tests(root, rel):
+    m = TESTS_LOCK_RE.match(rel)
+    if m:
+        block(f"`{rel}` records the test files a human locked for `{m.group(1)}`. Only "
+              f"`.sdlc/bin/sdlc_trace.py tests-lock {m.group(1)} --by <name> <file>...`, run by a human, writes it.")
+    if os.environ.get("SDLC_ALLOW_TEST_EDIT") == "1":
+        return
+    intent_dir = os.path.join(root, "intent")
+    names = sorted(os.listdir(intent_dir)) if os.path.isdir(intent_dir) else []
+    for feature in names:
+        try:
+            with open(os.path.join(intent_dir, feature, "tests-lock.json"), encoding="utf-8") as fh:
+                files = json.load(fh).get("files") or {}
+        except (OSError, ValueError, AttributeError):
+            continue
+        if rel in files:
+            block(f"Test file `{rel}` is locked for `{feature}` by `intent/{feature}/tests-lock.json`: a human "
+                  "checked that these tests cover every AC of the locked spec. Fix the code so the tests pass; do not "
+                  "change the tests. If a test itself is wrong, stop and tell the user: they unlock the spec, or "
+                  "relaunch with SDLC_ALLOW_TEST_EDIT=1.")
+
+
 def check_test_lock(root, rel, cfg):
     if os.environ.get("SDLC_ALLOW_TEST_EDIT") == "1":
         return
@@ -672,11 +697,12 @@ def check_secrets(rel, text, cfg):
 
 
 def check_bash(root, cmd, cfg):
-    if re.search(WRITE_COMMAND, cmd) and re.search(rf"{WRITE_COMMAND}.*{re.escape(ba_docs_dir(root))}/\S*/srs/ba/", cmd):
+    writes = HARMLESS_REDIRECT_RE.sub(" ", cmd)
+    if re.search(WRITE_COMMAND, writes) and re.search(rf"{WRITE_COMMAND}.*{re.escape(ba_docs_dir(root))}/\S*/srs/ba/", writes):
         block("The BA's SRS snapshot is human-owned and never edited; new SRS versions come in as new files via "
               "/sdlc-srs-import.")
     for pattern in cfg.get("tamper_command_patterns") or []:
-        if re.search(pattern, cmd):
+        if re.search(pattern, writes):
             block("This command would modify sdlc-kit's guardrails or delete broadly "
                   f"(matched `{pattern}`). Ask a human to do it.")
     for pattern in cfg.get("release_command_patterns") or []:
@@ -808,6 +834,18 @@ def human_action_summary(root, action, positional, options):
                 plan = ""
         return (f"Approve plan `{plan or 'intent/' + target + '/plan-ref.md'}` for `{target}` as {by}."
                 f"{describe_feature(trace, root, target)} Approve only after you have read the plan.")
+    if action == "tests-lock":
+        files = positional[1:]
+        ids = []
+        if trace and re.fullmatch(FEATURE_RE, target):
+            try:
+                ids = trace.acceptance_ids(os.path.join(root, "intent", target, "spec.md"))
+            except Exception:
+                ids = []
+        return (f"Lock {len(files)} test files for `{target}` as {by}: {', '.join(files) or '?'}. "
+                f"The spec lists {len(ids)} AC ({', '.join(ids) or '?'}). Claude cannot edit these files until the "
+                "spec is unlocked or locked again. Approve only after you have read the tests and checked that each "
+                "AC is tested.")
     if action == "unlock":
         return (f"Unlock the spec of `{target}` as {by}, reason: {options.get('reason') or '?'}. "
                 "The spec returns to draft and must be reviewed and locked again.")
@@ -820,12 +858,12 @@ def check_human_action(payload, cmd):
         return
     mode = payload.get("permission_mode")
     if mode not in CONFIRM_MODES:
-        block(f"Locking or unlocking a spec, approving a plan and allowing a Jira close are human decisions. "
+        block(f"Locking or unlocking a spec, approving a plan, locking tests and allowing a Jira close are human decisions. "
               f"Permission mode `{mode or 'unknown'}` may not show a confirmation dialog, so the command is blocked. "
               + HUMAN_MANUAL)
     parsed = parse_human_action(payload, cmd)
-    if not parsed or parsed[1] not in ("lock", "unlock", "approve-plan", "allow-close"):
-        block("Locking or unlocking a spec, approving a plan and allowing a Jira close are human decisions. "
+    if not parsed or parsed[1] not in ("lock", "unlock", "approve-plan", "allow-close", "tests-lock"):
+        block("Locking or unlocking a spec, approving a plan, locking tests and allowing a Jira close are human decisions. "
               "Only one plain call of this project's `.sdlc/bin/sdlc_trace.py` can go to the user for confirmation: "
               "run it on its own, without `;`, `&&`, pipes, redirection, `$` or backslashes. " + HUMAN_MANUAL)
     root, action, positional, options = parsed
@@ -878,7 +916,7 @@ def check_human_records(payload, cmd):
         if call and call[1] in AGENT_TRACE_ACTIONS:
             return
     block("This command names a human-owned record (`intent/<f>/spec.lock.json`, `intent/<f>/lock-log.md`, "
-          "`.sdlc/jira-close.json`, `intent/<f>/plan-review.json`) or `sdlc_trace`, and it is not read-only. Read the records with cat, head, jq, "
+          "`.sdlc/jira-close.json`, `intent/<f>/plan-review.json`, `intent/<f>/tests-lock.json`) or `sdlc_trace`, and it is not read-only. Read the records with cat, head, jq, "
           "grep or git diff/log/show, and run `.sdlc/bin/sdlc_trace.py check|status|sources` as a plain call. "
           "Interpreters, git checkout/restore and other writes on these names are blocked, so locks stay a human "
           "decision. " + HUMAN_MANUAL)
@@ -970,6 +1008,7 @@ def main():
             check_ba_snapshot(r, rel, tool)
             check_knowledge_status(r, rel, tool, ti)
             check_plan_review_record(rel)
+            check_locked_tests(r, rel)
             check_protected(rel, rcfg)
             check_test_lock(r, rel, rcfg)
         if pairs:

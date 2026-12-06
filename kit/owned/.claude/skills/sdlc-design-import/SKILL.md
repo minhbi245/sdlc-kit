@@ -1,6 +1,6 @@
 ---
 name: sdlc-design-import
-description: Nhận bản thiết kế từ Claude Design (handoff bundle, lệnh "Handoff to Claude Code", file ZIP hoặc HTML xuất ra) cho một tính năng, lưu vào design/<feature>/ và lập design inventory (màn hình, trạng thái, component, token, nội dung chữ, luồng) để BA-Kit /srs và /sdlc-srs-review dùng. Không implement. Dùng khi gõ /sdlc-design-import, khi người dùng dán lệnh handoff từ Claude Design, hoặc đưa file/thư mục thiết kế.
+description: Nhận bản thiết kế từ Claude Design cho một tính năng. Dùng khi gõ /sdlc-design-import, khi người dùng dán lệnh "Handoff to Claude Code", hoặc đưa file ZIP, HTML hay thư mục thiết kế.
 ---
 
 # /sdlc-design-import — đưa thiết kế Claude Design vào phân tích (không code)
