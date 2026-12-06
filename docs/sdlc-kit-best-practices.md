@@ -10,9 +10,22 @@ Diagram có nguồn Mermaid trong [`diagrams/`](diagrams/); cách vẽ lại ở
 
 - **BA-Kit** viết và phân tích yêu cầu (`/srs`, `/gap`, `/ac`, `/doc-drift`).
 - **AgentKit** lập plan, code, test, review, ship (`/ak-plan`, `/ak-cook`, `/ak-test`, `/ak-code-review`, `/ak-ship`, `ak-atoz`).
-- **sdlc-kit** nối hai kit bằng artifact trong repo (`intent/`, `{docs}/<f>/`, trong đó `{docs}` là `docs_dir` của `.ba-kit/config`, mặc định `docs`), cổng hook và các bước người duyệt. Ba việc chỉ người quyết: `sdlc_trace.py lock`, `approve-plan`, `allow-close` (và `unlock`). Claude chạy chúng chỉ khi người chọn đồng ý; hook hiện hộp xác nhận để người bấm cho phép, và chặn khi chế độ quyền không hiện được hộp thoại hoặc lệnh bị nối thêm.
+- **sdlc-kit** nối hai kit bằng artifact trong repo (`intent/`, `{docs}/<f>/`, trong đó `{docs}` là `docs_dir` của `.ba-kit/config`, mặc định `docs`), cổng hook và các bước người duyệt. Các việc chỉ người quyết: `sdlc_trace.py lock`, `approve-plan`, `allow-close`, `tests-lock` (và `unlock`). Claude chạy chúng chỉ khi người chọn đồng ý; hook hiện hộp xác nhận để người bấm cho phép, và chặn khi chế độ quyền không hiện được hộp thoại hoặc lệnh bị nối thêm.
 
 Nguyên tắc xuyên suốt: Claude chuẩn bị, người chốt. Mọi thứ đi ra ngoài (comment Jira, transition, GitHub issue, push) đều qua người duyệt.
+
+### Từng giai đoạn: vấn đề, tiêu chuẩn đạt, phương pháp mượn
+
+Mỗi skill mở đầu bằng vấn đề nó giải quyết và điều kiện đạt. Phương pháp suy nghĩ lấy từ AgentKit đang cài, không chép vào kit; `doctor.sh` cảnh báo khi file được mượn thiếu, và skill dùng câu hỏi dự phòng thay thế.
+
+| Giai đoạn | Vấn đề | Đạt khi | Phương pháp AgentKit |
+|---|---|---|---|
+| Plan (`/sdlc-intent`) | Đang giải quyết vấn đề nào, cho ai, thế nào là thành công | Mỗi nhận định có nguồn hoặc ghi là giả định; giải pháp đặt sẵn tách khỏi nhu cầu; kết quả mong muốn kiểm chứng được | — |
+| Phân tích (`/sdlc-srs-review`) | SRS đã đủ rõ và đúng để chốt spec chưa | Có `Verdict:`; người đã xác nhận "Hiểu phạm vi"; câu hỏi về hệ thống có bằng chứng | — |
+| Design (`/sdlc-spec`) | Chọn cách làm có căn cứ và biết trước nó có thể sai ở đâu | Hạng L có ít nhất 2 phương án hoặc lý do chỉ có một; interface hay dữ liệu bị đổi có danh sách nơi đang dùng; mỗi AC và mỗi dòng "Cách có thể sai" có cách kiểm chứng | Failure Mode Analyst và Assumption Destroyer trong `ak-plan/references/red-team-personas.md` |
+| Build và test (`/sdlc-atoz`) | Biến spec đã chốt thành code đã kiểm chứng tới PR | `checks` và `verification <feature>` exit 0; mỗi AC có bằng chứng | luật chạy tự động của `ak-atoz`, `/ak-test`, `/ak-code-review` |
+| Deploy (`/sdlc-release`) | Đưa thay đổi vào hệ thống đang chạy | `releases/<version>.md` nêu thứ tự triển khai, tín hiệu theo dõi, điều kiện rollback và bước không rút lại được | `ak plan archive` cho plan đã xong |
+| Maintain (`sdlc-diagnoser`) | Tìm nguyên nhân sự cố và tầng sai (implementation, design, requirement) | Mỗi giả thuyết có bằng chứng và cách xác nhận; tầng nguyên nhân có căn cứ trích từ code, spec, SRS hoặc ticket | Phase 1–3 của `ak-debug/references/systematic-debugging.md` |
 
 ## 2. Cài đặt
 
@@ -33,8 +46,8 @@ Nguyên tắc xuyên suốt: Claude chuẩn bị, người chốt. Mọi thứ �
 
 - **Chọn hạng sớm, chọn cao khi phân vân.** Không chắc S hay M: chọn M. Không chắc M hay L: chọn L. Spec có `risk:` luôn là L, kể cả khi ghi `tier: M`.
 - **Hạng S** chỉ cho việc nhỏ, không đổi hành vi đã mô tả, không chạm vùng rủi ro. Việc không gắn tính năng thì không bị cổng, nên đừng dùng hạng S để né cổng.
-- **Hạng M:** cho `/ak-plan` chạy trên spec nháp, rồi người đọc spec cùng plan và chốt một lần bằng `lock`.
-- **Hạng L:** chốt spec trước, rồi `/ak-plan --hard` → red-team → validate, rồi người `approve-plan`. Sửa plan sau khi duyệt thì duyệt lại.
+- **Hạng M:** cho `/ak-plan` chạy trên spec nháp, rồi người đọc spec cùng plan và chốt một lần bằng `lock`. Khi spec đã nêu chỗ sửa và nơi đang dùng, việc gọn trong một phiên và `refs` exit 0, có thể bỏ plan: người chốt spec, đọc test theo AC rồi khóa bằng `tests-lock`.
+- **Hạng L:** spec cần ít nhất 2 phương án (hoặc lý do chỉ có một) thì `lock` mới nhận. Chốt spec trước, rồi `/ak-plan --hard` → red-team → validate, rồi người `approve-plan`. Sửa plan sau khi duyệt thì duyệt lại.
 
 ![Hook quyết định cho chạy hay chặn /ak-plan, /ak-cook, /sdlc-atoz](diagrams/03-gate.webp)
 
@@ -52,7 +65,7 @@ Dùng khi spec đã chốt và muốn agent tự chạy tới PR với một l�
 - **Chế độ tự chạy: người quyết một lần lúc lock.** `sdlc_trace.py lock <f> --by "<Tên>" --autopilot` cấp mặc định `push`, `pr`, `qa-comment`, `qa-transition`; đọc hộp xác nhận trước khi cho phép, vì nó nêu từng quyền. Cấp ít hơn bằng `--autopilot=push,pr`. Hạng L chỉ thêm `plan-review` khi chấp nhận để review tự động thay mình duyệt plan. Agent vẫn dừng hỏi khi DRIFT, cần đổi phạm vi, cần quyết định sản phẩm, review plan báo `BLOCKED`, hoặc cần thao tác chưa được cấp. Merge, Done/Cancel và `unlock` luôn là của người.
 - **Lỗi gặp khi chạy để lại bài học.** Agent sửa, ghi bài học và `check.sh`; bài học tự `active` chỉ khi `knowledge-verify` chứng minh check fail trước, pass sau khi sửa.
 - **Song song có giới hạn.** Tối đa 2 đến 3 phiên con, mỗi phiên một tính năng đã chốt, luôn có worktree. Phân tích (BA-Kit) chạy tuần tự ở phiên cha.
-- **Xong nghĩa là có bằng chứng.** Mỗi AC có lệnh test và kết quả, hoặc artifact của `verify-<app>`; review cô lập sạch; `sdlc_trace.py check` không DRIFT; `sdlc_trace.py checks` exit 0.
+- **Xong nghĩa là có bằng chứng.** Mỗi AC có lệnh test và kết quả, hoặc artifact của `verify-<app>`; review cô lập sạch; `sdlc_trace.py check` không DRIFT; `sdlc_trace.py checks` và `sdlc_trace.py verification <f>` exit 0.
 
 ## 5. Profile company: từ ticket tới Done
 

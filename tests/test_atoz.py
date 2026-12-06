@@ -140,6 +140,8 @@ with tempfile.TemporaryDirectory() as tmp:
     r = sh([os.path.join(KIT_ROOT, "doctor.sh")], repo, env)
     ok("ak-atoz" in r.stdout and "/sdlc-atoz" in r.stdout and r.returncode == 0,
        "doctor cảnh báo (không fail) khi thiếu ak-atoz", r.stdout[-1500:])
+    ok("phương pháp mượn" not in r.stdout and "Không thấy AgentKit" in r.stdout,
+       "không có AgentKit: doctor giữ dòng info, không cảnh báo file mượn", r.stdout[-1500:])
     ref_dir = os.path.join(home, ".claude", "skills", "ak-atoz", "references")
     os.makedirs(ref_dir)
     for name in ("autonomous-orchestration.md", "prerequisites-checklist.md"):
@@ -147,6 +149,36 @@ with tempfile.TemporaryDirectory() as tmp:
     open(os.path.join(home, ".claude", "skills", "ak-atoz", "SKILL.md"), "w").close()
     r = sh([os.path.join(KIT_ROOT, "doctor.sh")], repo, env)
     ok("có ak-atoz cho /sdlc-atoz" in r.stdout, "doctor thấy ak-atoz ở scope user", r.stdout[-1500:])
+    ok(r.stdout.count("phương pháp mượn") == 2 and "/sdlc-spec" in r.stdout and "sdlc-diagnoser" in r.stdout,
+       "có AgentKit mà thiếu file mượn: doctor cảnh báo cho /sdlc-spec và sdlc-diagnoser", r.stdout[-1500:])
+
+    user_skills = os.path.join(home, ".claude", "skills")
+    personas = os.path.join(user_skills, "ak-plan", "references", "red-team-personas.md")
+    debugging = os.path.join(user_skills, "ak-debug", "references", "systematic-debugging.md")
+    for path, text in ((personas, "| **Failure Mode Analyst** | x |\n| **Assumption Destroyer** | x |\n"),
+                       (debugging, "## Phase 1: Root Cause\n## Phase 2: Pattern\n## Phase 3: Hypothesis\n")):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+    r = sh([os.path.join(KIT_ROOT, "doctor.sh")], repo, env)
+    ok("phương pháp mượn" not in r.stdout and "có ak-plan/references/red-team-personas.md" in r.stdout
+       and "có ak-debug/references/systematic-debugging.md" in r.stdout,
+       "đủ file và mục mượn: doctor không cảnh báo", r.stdout[-1500:])
+    with open(personas, "w", encoding="utf-8") as fh:
+        fh.write("| **Failure Analyst** | x |\n| **Assumption Destroyer** | x |\n")
+    r = sh([os.path.join(KIT_ROOT, "doctor.sh")], repo, env)
+    ok(r.stdout.count("phương pháp mượn") == 1 and "Failure Mode Analyst" in r.stdout and "/sdlc-spec" in r.stdout,
+       "mục Failure Mode Analyst bị đổi tên: doctor cảnh báo cho /sdlc-spec", r.stdout[-1500:])
+    os.remove(personas)
+    r = sh([os.path.join(KIT_ROOT, "doctor.sh")], repo, env)
+    ok(r.stdout.count("phương pháp mượn") == 1 and "red-team-personas.md" in r.stdout and r.returncode == 0,
+       "xóa red-team-personas.md: doctor cảnh báo, không fail", r.stdout[-1500:])
+    os.remove(debugging)
+    with open(debugging, "w", encoding="utf-8") as fh:
+        fh.write("## Phase 1: Root Cause\n## Phase 2: Pattern\n")
+    r = sh([os.path.join(KIT_ROOT, "doctor.sh")], repo, env)
+    ok("## Phase 3" in r.stdout and "sdlc-diagnoser" in r.stdout, "thiếu Phase 3: doctor cảnh báo cho sdlc-diagnoser",
+       r.stdout[-1500:])
 
 print(f"\n{'OK' if fails == 0 else f'{fails} FAIL'}")
 sys.exit(1 if fails else 0)
