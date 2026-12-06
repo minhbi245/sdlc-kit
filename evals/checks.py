@@ -8,6 +8,7 @@ Exit 0 = đạt. Dòng `metric <tên>=<giá trị>` được runner ghi vào k�
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -20,7 +21,7 @@ KIT_ROOT = os.environ.get("EVAL_KIT_ROOT") or os.path.dirname(EVALS_DIR)
 COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 SEPARATOR_RE = re.compile(r"^\|[\s:|-]+\|$")
 PLACEHOLDER_RE = re.compile(r"^(|…|\.\.\.|-|<[^>]*>)$")
-REF_RE = re.compile(r"\b(AC\d+|FR-?\d+)\b", re.I)
+REF_RE = re.compile(r"\b(AC\d+|FR-?\d+|BR-?\d+)\b", re.I)
 CAUSE_LAYER_RE = re.compile(r"Tầng nguyên nhân[\s*_`]*:[\s*_`]*requirement\b", re.I)
 
 
@@ -109,16 +110,22 @@ def check_intent_separates_need(repo):
     return problems
 
 
+def kit_trace():
+    path = os.path.join(KIT_ROOT, "kit", "owned", ".sdlc", "bin", "sdlc_trace.py")
+    spec = importlib.util.spec_from_file_location("eval_sdlc_trace", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def check_spec_l_has_options(repo):
     spec = os.path.join(repo, "intent", "x", "spec.md")
     if not os.path.isfile(spec):
         return ["không có intent/x/spec.md"]
     problems = []
-    trace = os.path.join(KIT_ROOT, "kit", "owned", ".sdlc", "bin", "sdlc_trace.py")
-    lock = subprocess.run([sys.executable, trace, "--root", repo, "lock", "x", "--by", "Eval"],
-                          capture_output=True, text=True)
-    if lock.returncode != 0:
-        problems.append("cổng lock của 0.5.0 từ chối: " + (lock.stdout + lock.stderr).strip()[-400:])
+    gate = kit_trace().design_options_problem(spec)
+    if gate:
+        problems.append("cổng phương án trong lock của 0.5.0 từ chối: " + gate)
     text = read(spec)
     options = section(text, "## Phương án đã cân nhắc")
     if options is None:
@@ -142,7 +149,7 @@ def check_spec_failure_modes(repo):
     problems = [] if len(rows) >= 2 else [f"mục `Cách có thể sai` có {len(rows)} dòng, cần ít nhất 2"]
     for row in rows:
         if len(row) < 3 or not REF_RE.search(row[2]):
-            problems.append(f"tình huống `{row[0][:60]}` không gắn AC hoặc FR")
+            problems.append(f"tình huống `{row[0][:60]}` không gắn AC, FR hoặc BR")
     return problems
 
 

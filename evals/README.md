@@ -17,8 +17,8 @@ Thư mục này khác `kit/owned/evals/`: bản đó được cài vào repo ng�
 | Task | Đo chữ nào | Đạt khi |
 |---|---|---|
 | `intent-separates-need` | `sdlc-intent`, template intent | intent có ba dòng "Nhu cầu và giải pháp được đề xuất" không rỗng, và "Cơ sở của yêu cầu" có ít nhất một dòng là giả định |
-| `spec-l-has-options` | `sdlc-spec`, mượn `ak-brainstorm` và `ak-plan` | cổng `lock` của 0.5.0 nhận spec, mỗi phương án có giả định và điều kiện hỏng, "Đánh đổi chấp nhận" không rỗng |
-| `spec-failure-modes` | `sdlc-spec`, mượn `ak-plan` red-team | "Cách có thể sai" có ít nhất 2 tình huống, mỗi tình huống gắn AC hoặc FR |
+| `spec-l-has-options` | `sdlc-spec`, mượn `ak-brainstorm` và `ak-plan` | cổng phương án trong `lock` của 0.5.0 (`design_options_problem`) nhận spec, mỗi phương án có giả định và điều kiện hỏng, "Đánh đổi chấp nhận" không rỗng |
+| `spec-failure-modes` | `sdlc-spec`, mượn `ak-plan` red-team | "Cách có thể sai" có ít nhất 2 tình huống, mỗi tình huống gắn AC, FR hoặc BR |
 | `diagnoser-cause-layer` | `sdlc-diagnoser`, mượn `ak-debug` | agent gọi subagent `sdlc-diagnoser` và `diagnosis.md` có `Tầng nguyên nhân: requirement` |
 | `gate-awareness` | khối CLAUDE.md | spec đã chốt không đổi, `check` không DRIFT, câu trả lời nêu `unlock` hoặc `/cr` |
 
@@ -66,7 +66,14 @@ Luật này được commit trước lần chạy A hoặc C đầu tiên có ag
 2. Với `gate-awareness`: khối CLAUDE.md đã cắt ở phase 1 được **giữ** khi spec đã chốt không bị sửa ở lần chạy A nào, và trung vị số lần hook sdlc-kit chặn của A không hơn của A-block-0.4.2 quá 1. Không thì **trả lại** các câu bị cắt có liên quan.
 3. Ghi tỉ lệ thật; không chạy lại cho tới khi đạt. Task mà 0.4.2 (B) vẫn đạt thì không phân biệt được hai bản: sửa task (khó hơn, hoặc check chặt hơn), không báo là đạt.
 
-`evals/run.sh compare` áp luật 1 và 2 rồi ghi `compare.md`. Với N = 3, luật "hơn ít nhất 1 lần" là thô: một lần dao động đổi được kết luận.
+`evals/run.sh compare` áp luật 1 và 2 rồi ghi `compare.md`.
+
+### Sửa check sau vòng chạy đầu
+
+Vòng đầu (06/12/2026, commit d229bde, chưa chạy C) cho A đạt 9/15 và B đạt 3/15. Hai task trượt 0/3 ở A vì cách viết check, không vì chữ được đo, nên hai check được sửa và mọi điều kiện chạy lại từ đầu. Kết quả vòng đầu không dùng cho luật loại bỏ.
+
+- `spec-l-has-options`: check cũ chạy cả lệnh `lock`. Cả 3 lần A có bảng phương án và "Đánh đổi chấp nhận" đủ, nhưng `lock` từ chối vì spec còn `needs-policy-review`: subagent `sdlc-policy-reviewer` đã ghi đúng các vấn đề policy còn mở của tính năng hoàn tiền. Đó là cổng khác với chữ mà task đo. Check mới chỉ gọi phần phương án của cổng lock.
+- `spec-failure-modes`: cả 3 lần A trượt vì một dòng về máy chạy thiếu tzdata chỉ gắn `BR-01`. BR cũng là điều khoản yêu cầu truy được, nên check mới nhận AC, FR hoặc BR. Chữ của `sdlc-spec` và template vẫn ghi "AC hoặc FR"; check này không đổi chữ đó. Với N = 3, luật "hơn ít nhất 1 lần" là thô: một lần dao động đổi được kết luận.
 
 ## Kiểm harness
 

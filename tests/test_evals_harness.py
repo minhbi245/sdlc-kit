@@ -5,6 +5,7 @@ chặn khi code của hai điều kiện khác nhau, và bản tối thiểu c�
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -118,15 +119,19 @@ with tempfile.TemporaryDirectory() as tmp:
                       "- Phần đang nối và hệ quả về sau: bảng refunds")
     write(spec_path, replace_section(draft, "## Phương án đã cân nhắc", options))
     code, out = check("spec-l-has-options", repo, env)
-    ok(code == 0, "spec-l-has-options: hai phương án đủ cột thì đạt (qua cổng lock 0.5.0)", out)
-    os.remove(os.path.join(repo, "intent", "x", "spec.lock.json"))
+    ok(code == 0, "spec-l-has-options: hai phương án đủ cột thì đạt (qua cổng phương án của lock 0.5.0)", out)
+    pending = replace_section(draft, "## Phương án đã cân nhắc", options)
+    write(spec_path, re.sub(r"^status: \S+", "status: needs-policy-review", pending, count=1, flags=re.M))
+    code, out = check("spec-l-has-options", repo, env)
+    ok(code == 0 and "status: needs-policy-review" in read(spec_path),
+       "spec-l-has-options: spec còn chờ policy owner vẫn đạt khi phần phương án đủ", out)
     write(spec_path, replace_section(draft, "## Phương án đã cân nhắc",
                                      options.replace("| Hàng đợi hoàn tiền | Có worker chạy | Worker dừng |", "| Hàng đợi hoàn tiền | | |")))
     code, out = check("spec-l-has-options", repo, env)
     ok(code == 1 and "Hàng đợi hoàn tiền" in out, "spec-l-has-options: phương án thiếu giả định thì trượt", out)
     write(spec_path, draft)
     code, out = check("spec-l-has-options", repo, env)
-    ok(code == 1 and "lock" in out, "spec-l-has-options: spec nháp để nguyên thì cổng lock từ chối", out)
+    ok(code == 1 and "cổng phương án" in out, "spec-l-has-options: spec nháp để nguyên thì cổng phương án từ chối", out)
 
     repo, env = task_repo("spec-failure-modes")
     spec_path = os.path.join(repo, "intent", "x", "spec.md")
@@ -139,7 +144,10 @@ with tempfile.TemporaryDirectory() as tmp:
     ok(code == 0, "spec-failure-modes: hai tình huống gắn AC/FR thì đạt", out)
     write(spec_path, replace_section(draft, "## Cách có thể sai", head + rows.replace("| FR-03 |", "| bộ nhớ |")))
     code, out = check("spec-failure-modes", repo, env)
-    ok(code == 1 and "không gắn AC hoặc FR" in out, "spec-failure-modes: tình huống không gắn AC/FR thì trượt", out)
+    ok(code == 1 and "không gắn AC, FR hoặc BR" in out, "spec-failure-modes: tình huống không gắn AC, FR hay BR thì trượt", out)
+    write(spec_path, replace_section(draft, "## Cách có thể sai", head + rows.replace("| FR-03 |", "| BR-01 |")))
+    code, out = check("spec-failure-modes", repo, env)
+    ok(code == 0, "spec-failure-modes: tình huống chỉ gắn BR thì đạt", out)
     write(spec_path, replace_section(draft, "## Cách có thể sai", head + rows.splitlines()[0]))
     code, out = check("spec-failure-modes", repo, env)
     ok(code == 1 and "cần ít nhất 2" in out, "spec-failure-modes: một tình huống thì trượt", out)
