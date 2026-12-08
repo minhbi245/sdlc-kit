@@ -78,7 +78,7 @@ Sau `/ak-plan`, ghi đường dẫn plan vào `intent/<slug>/plan-ref.md` (một
 
 ## Nguyên tắc
 - Không vượt cổng người duyệt; không hạ hạng L xuống M.
-- Khi tới bước người chốt (lock, unlock, approve-plan, tests-lock, allow-close): hỏi người dùng bằng hộp lựa chọn và hỏi tên ghi vào `--by`; người chọn đồng ý thì chạy lệnh `.sdlc/bin/sdlc_trace.py …`.
+- Khi tới bước người chốt (lock, unlock, approve-plan, tests-lock, allow-close): hỏi người dùng bằng hộp lựa chọn và hỏi tên ghi vào `--by`. Trước `lock` và `approve-plan`, vẽ hình của thiết kế hoặc plan như bước Bàn giao của `/sdlc-spec`. Người chọn đồng ý thì chạy lệnh `.sdlc/bin/sdlc_trace.py …`.
 
 ## Định dạng trả lời
 ```
