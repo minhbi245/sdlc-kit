@@ -59,6 +59,11 @@ BYPASSES = (
     ("cp /tmp/forged.json intent/feat/spec.lock.jso?", "cp vào spec.lock.json qua glob"),
     ("cat .sdlc/bin/sdlc_trace.py > /tmp/t.py", "chép sdlc_trace.py ra ngoài để chạy bản sao"),
     (".sdlc/bin/sdlc_trace.py lessons-import", "lessons-import ghi knowledge/, để người chạy"),
+    ("cat /tmp/forged.json 2>/dev/null > intent/feat/spec.lock.json", "2>/dev/null rồi ghi vào spec.lock.json"),
+    ("grep -n lock .sdlc/bin/sdlc_trace.py >/dev/null/../../intent/feat/spec.lock.json",
+     "chuyển hướng giả /dev/null vào spec.lock.json"),
+    ("cat /tmp/forged.json >/dev/null >> intent/feat/spec.lock.json", ">/dev/null rồi nối vào spec.lock.json"),
+    ("git worktree add ../w HEAD; .sdlc/bin/sdlc_trace.py check feat", "git worktree add kèm sdlc_trace.py"),
 )
 
 ALLOWED = (
@@ -82,6 +87,11 @@ ALLOWED = (
     ("git add intent/feat && git commit -m \"spec-lock: feat\"", "commit lock theo hướng dẫn của sdlc_trace.py"),
     ("grep -n lock .sdlc/bin/sdlc_trace.py", "grep trong sdlc_trace.py"),
     ("python3 -m pytest tests", "python3 không đụng sdlc_trace hay file lock"),
+    ("grep -n lock .sdlc/bin/sdlc_trace.py 2>/dev/null", "grep sdlc_trace.py kèm 2>/dev/null"),
+    ("rg -n -e lock -e unlock .sdlc/bin/sdlc_trace.py | head -12; cat .worktreeinclude 2>/dev/null",
+     "rg | head rồi cat kèm 2>/dev/null"),
+    ("ls intent/*/spec.lock.json >/dev/null 2>&1 && cat intent/feat/spec.lock.json", "ls >/dev/null 2>&1 rồi cat"),
+    ("git worktree list; grep -n lock .sdlc/bin/sdlc_trace.py", "git worktree list rồi grep sdlc_trace.py"),
 )
 
 
@@ -155,6 +165,9 @@ with tempfile.TemporaryDirectory() as tmp:
     got, text = hook(RUNPY_LOCK)
     ok("cat, head, jq" in text and "own terminal" in text,
        "thông báo chặn nêu lệnh chỉ đọc được phép và đường cho người", text[-600:])
+    got, text = hook("grep -n 'lock\\|unlock' .sdlc/bin/sdlc_trace.py")
+    ok(got == "block" and "grep -e" in text and "backslash" in text,
+       "regex có dấu \\ vẫn bị chặn, thông báo chỉ cách dùng grep -e", f"{got}: {text[-600:]}")
 
     for cmd, label in ALLOWED:
         got, text = hook(cmd)

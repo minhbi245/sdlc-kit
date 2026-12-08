@@ -873,7 +873,7 @@ def check_human_action(payload, cmd):
 def shell_segments(cmd):
     if UNSAFE_SHELL_RE.search(cmd):
         return None
-    lexer = shlex.shlex(cmd.replace(" 2>&1", ""), posix=True, punctuation_chars=True)
+    lexer = shlex.shlex(HARMLESS_REDIRECT_RE.sub(" ", cmd), posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
     try:
         tokens = list(lexer)
@@ -893,6 +893,8 @@ def shell_segments(cmd):
 def git_read_only(args):
     while args and args[0] in ("--no-pager", "-C"):
         args = args[2:] if args[0] == "-C" else args[1:]
+    if args[:2] == ["worktree", "list"]:
+        return True
     return bool(args) and args[0] in GIT_READ_ONLY and not any(a.startswith("--output") for a in args)
 
 
@@ -918,6 +920,8 @@ def check_human_records(payload, cmd):
     block("This command names a human-owned record (`intent/<f>/spec.lock.json`, `intent/<f>/lock-log.md`, "
           "`.sdlc/jira-close.json`, `intent/<f>/plan-review.json`, `intent/<f>/tests-lock.json`) or `sdlc_trace`, and it is not read-only. Read the records with cat, head, jq, "
           "grep or git diff/log/show, and run `.sdlc/bin/sdlc_trace.py check|status|sources` as a plain call. "
+          "A `$`, a backtick, a backslash or a redirect to anything but /dev/null also makes a command count as a "
+          "write: for regex alternation use `grep -e A -e B`, not `\\|`. "
           "Interpreters, git checkout/restore and other writes on these names are blocked, so locks stay a human "
           "decision. " + HUMAN_MANUAL)
 

@@ -10,3 +10,7 @@
 
 ## Worktree
 Chỉ tạo qua Claude Code: `claude --worktree`, subagent `isolation: worktree`, phiên song song của app desktop. Với `mode: local`, không dùng `git worktree add` hay công cụ worktree khác: chúng không nhận file kit qua `.worktreeinclude`, nên mất cổng, lock và intent.
+
+**File kit khi code trong worktree.** Claude Code chặn phiên trong worktree ghi ra main checkout, và `sdlc_trace.py` chạy trong worktree đọc bản trong worktree. Vì vậy:
+- Plan và lời giao việc dặn phiên con ghi `intent/<feature>/verification.md` và báo cáo vào chính worktree của nó, không vào đường dẫn của main checkout.
+- Phiên cha chép các file đó về main checkout sau mỗi lượt của phiên con, và trước lần chạy `verification <feature>` cuối ở main checkout. Worktree bị xóa thì bản chưa chép về mất theo.
