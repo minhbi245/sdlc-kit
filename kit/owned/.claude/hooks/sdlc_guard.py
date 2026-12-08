@@ -129,6 +129,7 @@ CONFIRM_MODES = {"default", "acceptEdits", "plan", "auto"}
 UNSAFE_SHELL_RE = re.compile(r"[$`\\\n\r]")
 BARE_PYTHON_RE = re.compile(r"^python3?(\.\d+)*$")
 WRITE_COMMAND = r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bln\b)"
+COMMAND_SEPARATOR_RE = re.compile(r"[;&|\n]+")
 HARMLESS_REDIRECT_RE = re.compile(r"[0-9&]?>>?\s*/dev/null(?=[\s;|&)]|$)|[0-9]?>&[0-9]")
 GATED_DEFAULT = ["ak-plan", "ak-cook"]
 ALWAYS_GATED = {"sdlc-atoz"}
@@ -705,8 +706,9 @@ def check_bash(root, cmd, cfg):
         if re.search(pattern, writes):
             block("This command would modify sdlc-kit's guardrails or delete broadly "
                   f"(matched `{pattern}`). Ask a human to do it.")
+    commands = COMMAND_SEPARATOR_RE.split(cmd)
     for pattern in cfg.get("release_command_patterns") or []:
-        if re.search(pattern, cmd):
+        if any(re.search(pattern, command) for command in commands):
             block("Release/production action blocked (tiered autonomy). The agent prepares releases; "
                   "the release manager authorizes them in CI (GitHub environment `production`). "
                   f"Matched `{pattern}`. Use /sdlc-release to prepare the release PR and notes instead.")
