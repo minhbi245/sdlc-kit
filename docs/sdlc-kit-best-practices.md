@@ -65,6 +65,7 @@ Dùng khi spec đã chốt và muốn agent tự chạy tới PR với một l�
 - **Chế độ tự chạy: người quyết một lần lúc lock.** `sdlc_trace.py lock <f> --by "<Tên>" --autopilot` cấp mặc định `push`, `pr`, `qa-comment`, `qa-transition`; đọc hộp xác nhận trước khi cho phép, vì nó nêu từng quyền. Cấp ít hơn bằng `--autopilot=push,pr`. Hạng L chỉ thêm `plan-review` khi chấp nhận để review tự động thay mình duyệt plan. Agent vẫn dừng hỏi khi DRIFT, cần đổi phạm vi, cần quyết định sản phẩm, review plan báo `BLOCKED`, hoặc cần thao tác chưa được cấp. Merge, Done/Cancel và `unlock` luôn là của người.
 - **Lỗi gặp khi chạy để lại bài học.** Agent sửa, ghi bài học và `check.sh`; bài học tự `active` chỉ khi `knowledge-verify` chứng minh check fail trước, pass sau khi sửa.
 - **Song song có giới hạn.** Tối đa 2 đến 3 phiên con, mỗi phiên một tính năng đã chốt, luôn có worktree. Phân tích (BA-Kit) chạy tuần tự ở phiên cha.
+- **PR qua `/ak-ship`.** PR có `Change outline` và `Merge risk` của ak-ship, cộng bảng bằng chứng của `verification.md`. Không `--merge`; dùng issue trong `issue-ref.md`, `Refs` thay `Closes`; version và `CHANGELOG.md` để `/sdlc-release` lo. Merge risk `high` là thông tin cho người merge, không chặn.
 - **Xong nghĩa là có bằng chứng.** Mỗi AC có lệnh test và kết quả, hoặc artifact của `verify-<app>`; review cô lập sạch; `sdlc_trace.py check` không DRIFT; `sdlc_trace.py checks` và `sdlc_trace.py verification <f>` exit 0.
 
 ## 5. Profile company: từ ticket tới Done
