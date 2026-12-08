@@ -1,4 +1,4 @@
-# sdlc-kit 0.5.0
+# sdlc-kit 0.5.1
 
 Bộ cài harness SDLC AI-native theo [The AI-Native SDLC Playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook) của Anthropic. Nó nối **BA-Kit** (phân tích nghiệp vụ) với **AgentKit** (lập plan và code) bằng một cổng duy nhất: **spec phải được người chốt trước khi plan và code**.
 
