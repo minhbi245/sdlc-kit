@@ -130,6 +130,12 @@ UNSAFE_SHELL_RE = re.compile(r"[$`\\\n\r]")
 BARE_PYTHON_RE = re.compile(r"^python3?(\.\d+)*$")
 WRITE_COMMAND = r"(>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bln\b)"
 COMMAND_SEPARATOR_RE = re.compile(r"[;&|\n]+")
+GIT_OPTION_VALUE = r"(?:\"[^\"]*\"|'[^']*'|\S+)"
+GIT_GLOBAL_OPTIONS_RE = re.compile(
+    r"\bgit(?:\s+(?:-[Cc]|--(?:git-dir|work-tree|namespace|exec-path|config-env|super-prefix))\s+" + GIT_OPTION_VALUE
+    + r"|\s+--(?:git-dir|work-tree|namespace|exec-path|config-env|super-prefix|list-cmds)=" + GIT_OPTION_VALUE
+    + r"|\s+(?:-p|-P|--paginate|--no-pager|--bare|--no-replace-objects|--no-lazy-fetch|--no-optional-locks"
+    r"|--no-advice|--literal-pathspecs|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs))+(?=\s)")
 HARMLESS_REDIRECT_RE = re.compile(r"[0-9&]?>>?\s*/dev/null(?=[\s;|&)]|$)|[0-9]?>&[0-9]")
 GATED_DEFAULT = ["ak-plan", "ak-cook"]
 ALWAYS_GATED = {"sdlc-atoz"}
@@ -707,6 +713,7 @@ def check_bash(root, cmd, cfg):
             block("This command would modify sdlc-kit's guardrails or delete broadly "
                   f"(matched `{pattern}`). Ask a human to do it.")
     commands = COMMAND_SEPARATOR_RE.split(cmd)
+    commands += [GIT_GLOBAL_OPTIONS_RE.sub("git", command) for command in commands]
     for pattern in cfg.get("release_command_patterns") or []:
         if any(re.search(pattern, command) for command in commands):
             block("Release/production action blocked (tiered autonomy). The agent prepares releases; "
