@@ -907,13 +907,18 @@ class Kit:
                 fh.write(rest)
         say("ok", f"{label} ({'cập nhật' if lines else 'gỡ'} khối sdlc-kit)")
 
-    def sync_exclude(self):
+    def sync_exclude(self, lines=None):
         path = git_exclude_file(self.target)
         if not path:
             if self.local:
                 say("warn", "Thư mục đích không phải git repo: không có .git/info/exclude để giữ file kit ngoài git.")
             return
-        self.sync_block(path, ".git/info/exclude", self.exclude_lines() if self.local else [])
+        if lines is None:
+            lines = self.exclude_lines() if self.local else []
+        self.sync_block(path, ".git/info/exclude", lines)
+
+    def leftover_exclude_lines(self):
+        return [line for line in self.exclude_lines() if os.path.lexists(self.p(line.lstrip("/")))]
 
     def sync_worktree_include(self):
         if git_tracked_paths(self.target, [WORKTREE_INCLUDE]):
@@ -1418,7 +1423,7 @@ def cmd_uninstall(args):
         say("ok", f"xóa {PYTHON_PATH_FILE}")
     for rel in (SHARED_MEMORY, LOCAL_MEMORY):
         kit.remove_memory_block(rel)
-    kit.sync_exclude()
+    kit.sync_exclude(kit.leftover_exclude_lines() if manifest.get("mode") == "local" else [])
     kit.sync_worktree_include()
     if not kit.dry and os.path.exists(kit.p(MANIFEST)):
         os.remove(kit.p(MANIFEST))
