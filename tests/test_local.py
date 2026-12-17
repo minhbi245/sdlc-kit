@@ -173,5 +173,20 @@ with tempfile.TemporaryDirectory() as tmp:
     ok("sdlc-kit:start" not in (read(repo, "CLAUDE.local.md") or ""), "uninstall gỡ khối luật khỏi CLAUDE.local.md")
     ok(git(repo, "diff", "--name-only").stdout.split() == [], "uninstall không sửa file đã được git theo dõi")
 
+    repo = new_repo(tmp, "kept-data", {"src/app.py": "print(1)\n"})
+    r = run([INSTALL, "--local"], repo, env)
+    ok(r.returncode == 0, "repo có spec: install --local chạy thành công", r.stdout[-2000:] + r.stderr[-2000:])
+    os.makedirs(os.path.join(repo, "intent", "demo"))
+    with open(os.path.join(repo, "intent", "demo", "spec.md"), "w", encoding="utf-8") as fh:
+        fh.write("# spec\n")
+    r = run([UNINSTALL], repo, env)
+    ok(r.returncode == 0, "repo có spec: uninstall chạy thành công", r.stdout[-1500:])
+    ok(os.path.exists(os.path.join(repo, "intent", "demo", "spec.md")), "uninstall giữ spec trong intent/")
+    ok(not os.path.exists(os.path.join(repo, ".claude", "hooks", "sdlc_guard.py")), "uninstall xóa hook của kit")
+    ok(untracked(repo) == [], "uninstall chế độ local: file còn lại vẫn nằm ngoài git", untracked(repo))
+    exclude = read(repo, ".git/info/exclude") or ""
+    ok("/intent/" in exclude and "/.claude/hooks/sdlc_guard.py" not in exclude,
+       "uninstall chỉ giữ dòng exclude cho file còn lại", exclude)
+
 print(f"\n{'OK' if fails == 0 else f'{fails} FAIL'}")
 sys.exit(1 if fails else 0)
